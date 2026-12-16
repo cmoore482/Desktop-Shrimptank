@@ -1,0 +1,198 @@
+<Window x:Class="Desktop_Shrimptank.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Desktop_Shrimptank.Controls"
+        Title="Desktop Shrimptank Settings"
+        Width="1120" Height="740" MinWidth="900" MinHeight="600"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        UseLayoutRounding="True">
+    <Grid Margin="14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="270" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ===== Left: tank, decor and desktop settings ===== -->
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Header}" Margin="0,0,0,4" Text="Saved tank" />
+                <TextBlock x:Name="TankNameText" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="TankNameHint" Style="{StaticResource Hint}" Margin="0,2,0,6" />
+                <WrapPanel>
+                    <Button Content="Save" Style="{StaticResource AccentButton}" Click="SaveTank_Click" />
+                    <Button Content="Save as..." Click="SaveTankAs_Click" />
+                    <Button Content="Open / New..." Click="OpenTank_Click" />
+                </WrapPanel>
+
+                <TextBlock Style="{StaticResource Header}" Margin="0,8,0,6" Text="Tank" />
+                <Label Content="Size" />
+                <ComboBox x:Name="SizeBox" SelectionChanged="Tank_Changed" />
+                <Label Content="Shape" />
+                <ComboBox x:Name="ShapeBox" SelectionChanged="Tank_Changed" />
+                <Label Content="Water" />
+                <ComboBox x:Name="WaterBox" SelectionChanged="Tank_Changed" />
+                <Label Content="Substrate" />
+                <ComboBox x:Name="SubstrateBox" SelectionChanged="Tank_Changed" />
+                <CheckBox x:Name="BubblerBox" Content="Bubbler" Margin="0,8,0,3" Click="Tank_Changed" />
+                <CheckBox x:Name="RaysBox" Content="Light rays" Click="Tank_Changed" />
+                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                    <CheckBox x:Name="WaveBox" Content="Wave maker" VerticalAlignment="Center" Click="Tank_Changed"
+                              ToolTip="A pump on the glass that makes a current. Filter feeders sit in it and fan the water." />
+                    <ComboBox x:Name="WaveSideBox" Width="110" Margin="10,0,0,0" SelectionChanged="Tank_Changed" />
+                </StackPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="Reset to starter tank" Click="ResetTank_Click" />
+                    <Button Content="Empty tank" Click="EmptyTank_Click" />
+                </WrapPanel>
+
+                <TextBlock Style="{StaticResource Header}" Text="Decor" />
+                <Label Content="Platforms (things can go on top)" />
+                <WrapPanel>
+                    <Button Content="+ Rock" Tag="Rock" Click="AddDecor_Click" />
+                    <Button Content="+ Driftwood" Tag="Driftwood" Click="AddDecor_Click" />
+                    <Button Content="+ Large log" Tag="LargeLog" Click="AddDecor_Click" />
+                    <Button Content="+ Stone tower" Tag="StoneTower" Click="AddDecor_Click" />
+                    <Button Content="+ Spiderwood" Tag="Spiderwood" Click="AddDecor_Click" />
+                    <Button Content="+ Bonsai" Tag="Bonsai" Click="AddDecor_Click" />
+                </WrapPanel>
+                <Label Content="Hideouts" />
+                <WrapPanel>
+                    <Button Content="+ Clay hut" Tag="ClayHut" Click="AddDecor_Click" />
+                    <Button Content="+ Burrow" Tag="Burrow" Click="AddDecor_Click" />
+                </WrapPanel>
+                <Label Content="Plants" />
+                <WrapPanel>
+                    <Button Content="+ Grass" Tag="Grass" Click="AddDecor_Click" />
+                    <Button Content="+ Tall plant" Tag="TallPlant" Click="AddDecor_Click" />
+                    <Button Content="+ Red stem" Tag="RedStem" Click="AddDecor_Click" />
+                    <Button Content="+ Java fern" Tag="JavaFern" Click="AddDecor_Click" />
+                    <Button Content="+ Moss" Tag="Moss" Click="AddDecor_Click" />
+                    <Button Content="+ Carpet" Tag="Carpet" Click="AddDecor_Click" />
+                    <Button Content="+ Duckweed" Tag="Duckweed" Click="AddDecor_Click" />
+                </WrapPanel>
+                <ListBox x:Name="DecorList" Height="110" SelectionChanged="DecorList_SelectionChanged" />
+                <WrapPanel Margin="0,6,0,0">
+                    <Button Content="Remove" Click="RemoveDecor_Click" />
+                    <Button Content="Reshape" ToolTip="Give the selected rock, wood, moss or burrow a new random shape" Click="ReshapeDecor_Click" />
+                </WrapPanel>
+                <StackPanel x:Name="BurrowPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                    <TextBlock Text="Burrow shape" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Tunnel goes" VerticalAlignment="Center" Margin="0,0,8,4" />
+                        <ComboBox x:Name="BurrowDirBox" Grid.Column="1" Margin="0,0,0,4" SelectionChanged="BurrowShape_Changed">
+                            <ComboBoxItem Content="Towards the middle" />
+                            <ComboBoxItem Content="Left" />
+                            <ComboBoxItem Content="Right" />
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Text="Tunnel length" VerticalAlignment="Center" Margin="0,0,8,4" />
+                        <ComboBox x:Name="BurrowLenBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,4" SelectionChanged="BurrowShape_Changed">
+                            <ComboBoxItem Content="Short" />
+                            <ComboBoxItem Content="Medium" />
+                            <ComboBoxItem Content="Long" />
+                        </ComboBox>
+                        <TextBlock Grid.Row="2" Text="Chamber size" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="BurrowRoomBox" Grid.Row="2" Grid.Column="1" SelectionChanged="BurrowShape_Changed">
+                            <ComboBoxItem Content="Small" />
+                            <ComboBoxItem Content="Medium" />
+                            <ComboBoxItem Content="Large" />
+                        </ComboBox>
+                    </Grid>
+                </StackPanel>
+                <TextBlock Style="{StaticResource Hint}" Text="Drag decor in the preview to move it along the ground. Drag a hut, moss or plant onto a log, rock or tower to sit it on top; it then moves with that platform. Up to 2 burrows: critters dig in and you can watch them under the soil." />
+
+                <TextBlock Style="{StaticResource Header}" Text="On your desktop" />
+
+                <StackPanel x:Name="CornerPanel">
+                    <Label Content="Position" Margin="0,8,0,0" />
+                    <ComboBox x:Name="CornerBox" SelectionChanged="Display_Changed" />
+                    <Label Content="Layer" Margin="0,8,0,0" />
+                    <RadioButton x:Name="FrontRadio" GroupName="Layer" Content="Always in front of windows" Click="Display_Changed" />
+                    <RadioButton x:Name="BackRadio" GroupName="Layer" Content="Behind all windows" Click="Display_Changed" />
+                    <Label x:Name="OpacityLabel" Content="Opacity" />
+                    <Slider x:Name="OpacitySlider" Minimum="0.3" Maximum="1" ValueChanged="Display_Changed" />
+                    <CheckBox x:Name="ClickThroughBox" Content="Let clicks pass through the tank" Click="Display_Changed" />
+                </StackPanel>
+
+                <Label x:Name="PixelSizeLabel" Content="Pixel size" Margin="0,8,0,0" />
+                <Slider x:Name="PixelSizeSlider" Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Display_Changed" />
+                <Label Content="Animation" />
+                <ComboBox x:Name="FpsBox" SelectionChanged="Display_Changed" />
+                <TextBlock Style="{StaticResource Hint}" Text="The tank pauses by itself when the PC is locked, or when a full-screen or maximised window hides it. Right-click the corner tank, or the shrimp icon in the system tray, for options at any time." />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===== Right: preview and shrimp ===== -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="220" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="250" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="#20161E" BorderBrush="#120B10" BorderThickness="2">
+                <controls:TankView x:Name="Preview" EditMode="True" Margin="8" />
+            </Border>
+
+            <DockPanel Grid.Row="1" Margin="0,8,0,0" LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Feed pellets" Click="Feed_Click" />
+                <Button DockPanel.Dock="Left" Content="Add cucumber" ToolTip="A slice of cucumber on a stick. Critters flock to it and eat it down." Click="Cucumber_Click" />
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="4,0,0,6"
+                           Text="Click the glass to startle shrimp. Double-click to drop food there." />
+                <Button x:Name="ApplyButton" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Margin="0,0,0,6" Click="Apply_Click" />
+            </DockPanel>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Shrimp you can add -->
+                <DockPanel Grid.Column="0">
+                    <DockPanel DockPanel.Dock="Top">
+                        <TextBlock Style="{StaticResource Header}" Margin="0,4,0,6" Text="Add shrimp" />
+                        <ComboBox x:Name="GenusFilter" Width="130" HorizontalAlignment="Right" VerticalAlignment="Center" SelectionChanged="GenusFilter_Changed" />
+                    </DockPanel>
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button Content="Add to tank" Click="AddShrimp_Click" />
+                        <Button Content="Open art folder" ToolTip="Put your own PNGs here, named like red-cherry.png" Click="OpenArtFolder_Click" />
+                        <Button Content="Reload art" Click="ReloadArt_Click" />
+                    </WrapPanel>
+                    <ListBox x:Name="CatalogList" MouseDoubleClick="CatalogList_DoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="2">
+                                    <Image Source="{Binding Thumbnail}" Width="84" Height="44" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                                         <TextBlock Text="{Binding Description}" Foreground="{StaticResource SubtleTextBrush}" FontSize="11" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+
+                <!-- Shrimp in the tank -->
+                <DockPanel Grid.Column="2">
+                    <TextBlock x:Name="InTankHeader" DockPanel.Dock="Top" Style="{StaticResource Header}" Margin="0,4,0,6" />
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button Content="Remove" Click="RemoveShrimp_Click" />
+                        <Button Content="Remove all" Click="RemoveAllShrimp_Click" />
+                    </WrapPanel>
+                    <ListBox x:Name="TankList" SelectionMode="Extended" />
+                </DockPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

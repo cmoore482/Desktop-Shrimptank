@@ -1,0 +1,32 @@
+namespace Desktop_Shrimptank.Models;
+
+public enum ShrimpGenus { Neocaridina, Caridina, Other, Snail }
+
+/// <summary>
+/// One of the 24 shrimp varieties. The art comes from Assets/Shrimp/&lt;Id&gt;.png;
+/// the numbers below tune how the behaviour system treats this variety.
+/// </summary>
+public sealed record ShrimpType(
+    string Id,
+    string Name,
+    ShrimpGenus Genus,
+    double WalkSpeed,   // pixels per second when walking
+    double Activity,    // 0..1, how often it moves instead of resting
+    double SwimChance,  // 0..1, how likely a "move" is a swim instead of a walk
+    double Appetite,    // 0..1, how quickly it notices food
+    double PerchChance, // 0..1, how much it likes climbing onto rocks and wood
+    double HideChance = 0.08,   // 0..1, how much it likes going into huts and burrows
+    bool FilterFeeder = false,  // sits up high fanning the water instead of grazing
+    bool CanSwim = true,        // crawdads walk and climb but don't swim about
+    bool Territorial = false,   // chases other critters away
+    bool IsSnail = false,       // crawls slowly, climbs the glass, pulls into its shell when startled
+    bool Burrower = false,      // digs itself into the substrate now and then (trumpet snails)
+    double ClimbChance = 0      // 0..1, how much a snail likes climbing the side glass
+)
+{
+    /// <summary>Shown in the editor under the name.</summary>
+    public string Description => Genus is ShrimpGenus.Other or ShrimpGenus.Snail ? Kind : Genus.ToString();
+
+    /// <summary>Species name for the "Other" group.</summary>
+    public string Kind { get; init; } = "";
+}

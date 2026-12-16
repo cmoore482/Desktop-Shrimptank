@@ -1,0 +1,16 @@
+# Build output
+bin/
+obj/
+Published/
+*.exe
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Old full-screen background files (no longer built)
+Windows/WallpaperWindow.xaml
+Windows/WallpaperWindow.xaml.cs
+Windows/DesktopBackgroundForm.cs
+Interop/DesktopHost.cs

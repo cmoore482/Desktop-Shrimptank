@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Desktop_Shrimptank</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms is only used for the system tray icon (NotifyIcon). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Name and logo shown in the taskbar, Task Manager and Explorer. -->
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <AssemblyName>Desktop Shrimptank</AssemblyName>
+    <Product>Desktop Shrimptank</Product>
+    <AssemblyTitle>Desktop Shrimptank</AssemblyTitle>
+    <!-- Lets the project also compile on non-Windows machines (it only runs on Windows). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- The DPI settings live in app.manifest on purpose (WPF reads them there). -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF and WinForms share type names, so keep WinForms/System.Drawing out of the global usings. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shrimp art: Assets/Shrimp/<type-id>.png (+ optional <type-id>_walk.png) is copied next to the exe. -->
+    <None Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Old full-screen background mode, removed. These files may still be on disk; leave them out of the build. -->
+  <ItemGroup>
+    <Compile Remove="Windows\WallpaperWindow.xaml.cs;Windows\DesktopBackgroundForm.cs;Interop\DesktopHost.cs" />
+    <Page Remove="Windows\WallpaperWindow.xaml" />
+    <None Remove="Windows\WallpaperWindow.xaml" />
+  </ItemGroup>
+
+</Project>
