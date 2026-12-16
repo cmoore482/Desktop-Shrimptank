@@ -3,6 +3,8 @@ bin/
 obj/
 Published/
 *.exe
+# ...except the ready-to-run app
+!Release/Desktop Shrimptank.exe
 
 # Visual Studio
 .vs/
