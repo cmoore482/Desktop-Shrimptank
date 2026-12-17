@@ -198,6 +198,7 @@ public partial class MainWindow : Window
             item.BurrowDirection = Random.Shared.Next(3) - 1;
             item.BurrowLength = Random.Shared.Next(3);
             item.BurrowChamber = Random.Shared.Next(3);
+            item.BurrowWidenLeft = item.BurrowWidenRight = 0;   // a fresh dig
             ShowBurrowShape(item);
         }
         App.Instance.ConfigChanged();
@@ -226,6 +227,7 @@ public partial class MainWindow : Window
         item.BurrowDirection = BurrowDirBox.SelectedIndex switch { 1 => -1, 2 => 1, _ => 0 };
         if (BurrowLenBox.SelectedIndex >= 0) item.BurrowLength = BurrowLenBox.SelectedIndex;
         if (BurrowRoomBox.SelectedIndex >= 0) item.BurrowChamber = BurrowRoomBox.SelectedIndex;
+        item.BurrowWidenLeft = item.BurrowWidenRight = 0;   // a fresh dig
         App.Instance.ConfigChanged();
     }
 

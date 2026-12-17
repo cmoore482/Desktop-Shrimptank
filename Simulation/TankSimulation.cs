@@ -71,6 +71,12 @@ public sealed partial class TankSimulation
     internal Dictionary<Burrow, Burrow> BurrowRemap { get; } = new();
     /// <summary>Pixels of tunnel and chamber, for drawing and for clipping critters inside.</summary>
     public bool[,] TunnelMask { get; private set; } = new bool[1, 1];
+    /// <summary>Which burrow (index + 1) dug each tunnel pixel, so chambers don't grow into each other.</summary>
+    public int[,] TunnelOwner { get; private set; } = new int[1, 1];
+    /// <summary>Goes up whenever a crawdad digs, so the renderer repaints the soil.</summary>
+    public int TunnelVersion { get; set; }
+    /// <summary>Soil kicked up by digging crawdads.</summary>
+    public List<Crumb> DigDust { get; } = new();
 
     public List<Shrimp> Shrimp { get; } = new();
     public List<PlacedDecor> Decor { get; } = new();
@@ -113,6 +119,8 @@ public sealed partial class TankSimulation
         SubstrateTop = Height - (anyBurrow ? (int)(Height * 0.4) : Math.Max(18, Height / 6));
         _solid = new bool[Width, Height];
         TunnelMask = new bool[Width, Height];
+        TunnelOwner = new int[Width, Height];
+        TunnelVersion++;
         var oldBurrows = Burrows.ToList();
         Burrows.Clear();
         Mask = TankShapes.BuildMask(config.Shape, Width, Height, RimY);
@@ -177,7 +185,7 @@ public sealed partial class TankSimulation
             Decor.Add(placed);
             if (sprite is not null) Stamp(placed);
             if (item.Kind == DecorKind.Burrow && Burrows.Count < TankConfig.MaxBurrows)
-                Burrows.Add(Burrow.Dig(placed, this, TunnelMask));
+                Burrows.Add(Burrow.Dig(placed, this, TunnelMask, Burrows.Count + 1));
         }
 
         // A burrow that's still dug the same way keeps whoever is inside it.
@@ -192,6 +200,7 @@ public sealed partial class TankSimulation
 
         var old = Shrimp.ToDictionary(s => s.Instance.Id);
         Shrimp.Clear();
+        config.Shrimp.RemoveAll(i => !ShrimpCatalog.Exists(i.TypeId));   // types removed from the app
         foreach (var inst in config.Shrimp)
         {
             if (old.TryGetValue(inst.Id, out var existing))
@@ -293,13 +302,26 @@ public sealed partial class TankSimulation
         UpdateCurrent(dt);
         foreach (var s in Shrimp) s.Update(dt, this);
 
+        // Crabs make the shrimp jumpy too (but not the snails, the crawdads, or the big calm bamboo shrimp).
+        foreach (var crab in Shrimp)
+        {
+            if (!crab.Type.IsCrab || crab.IsHidden || crab.InBurrow) continue;
+            foreach (var s in Shrimp)
+            {
+                if (s == crab || s.IsHidden || s.InBurrow || s.State == ShrimpState.Flee || s.Type.IsCrab || s.Type.IsSnail
+                    || s.Type.Territorial || (s.Type.FilterFeeder && s.Type.FanDX > 0)) continue;
+                if (Math.Abs(s.X - crab.X) < 14 && Math.Abs(s.Y - crab.Y) < 8) s.Startle(crab.X);
+            }
+        }
+
         // Territorial critters (the crawdad) spook anything that gets too close.
         foreach (var bully in Shrimp)
         {
             if (!bully.Type.Territorial || bully.IsHidden || bully.InBurrow) continue;
             foreach (var s in Shrimp)
             {
-                if (s == bully || s.IsHidden || s.InBurrow || s.State == ShrimpState.Flee || s.Type.Territorial) continue;
+                if (s == bully || s.IsHidden || s.InBurrow || s.State == ShrimpState.Flee || s.Type.Territorial
+                    || (s.Type.FilterFeeder && s.Type.FanDX > 0)) continue;   // bamboo shrimp aren't bothered by crawdads
                 if (Math.Abs(s.X - bully.X) < 16 && Math.Abs(s.Y - bully.Y) < 8) s.Startle(bully.X);
             }
         }
@@ -314,6 +336,14 @@ public sealed partial class TankSimulation
         }
         Food.RemoveAll(f => f.Amount <= 0);
         if (Cucumber is { Amount: <= 0 }) Cucumber = null;
+
+        for (int i = DigDust.Count - 1; i >= 0; i--)
+        {
+            var d = DigDust[i];
+            d.Life -= dt;
+            d.Y += 9 * dt;
+            if (d.Life <= 0) DigDust.RemoveAt(i); else DigDust[i] = d;
+        }
 
         for (int i = Crumbs.Count - 1; i >= 0; i--)
         {
@@ -369,6 +399,11 @@ public sealed partial class TankSimulation
             StickTop = RimY + 1,
             StickBottom = SubstrateTop + 5,
         };
+    }
+
+    public void AddDigDust(double x, double y)
+    {
+        if (DigDust.Count < 80) DigDust.Add(new Crumb { X = x + (Rng.NextDouble() - 0.5) * 4, Y = y - Rng.NextDouble() * 6, Life = 0.4 + Rng.NextDouble() * 0.5 });
     }
 
     public void AddCrumb(double x, double y)

@@ -75,13 +75,14 @@ public sealed partial class Shrimp
         // Square up: side by side in the middle of the chamber, facing each other.
         double mid = Math.Clamp((X + resident.X) / 2, b.ChamberSpan.Left, b.ChamberSpan.Right);
         int side = X <= resident.X ? -1 : 1;
-        double gap = Math.Max(7, SpriteLibrary.GetFrame(Type.Id, 0).Width * 0.4);
+        double gap = Math.Max(7, ArtWidth * 0.4);
         _sparHomeX = mid + side * gap;
         resident._sparHomeX = mid - side * gap;
         X = _sparHomeX; resident.X = resident._sparHomeX;
         Facing = -side; resident.Facing = side;
         Y = resident.Y = b.Path[^1].Y;
 
+        _digSide = resident._digSide = 0;
         _sparTimer = resident._sparTimer = t;
         _sparWith = resident;
         resident._sparWith = this;
@@ -116,6 +117,7 @@ public sealed partial class Shrimp
     private void Evict(Burrow b, bool hurry)
     {
         _evicted = true;
+        _digSide = 0;
         _hurry = hurry;
         _burrowBan = hurry ? 25 : 40;
         _sparTimer = 0;

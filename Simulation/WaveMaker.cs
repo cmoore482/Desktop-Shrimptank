@@ -61,7 +61,7 @@ public sealed partial class TankSimulation
                 {
                     double dist = Math.Abs(x - self.X);
                     double score = HasCurrent
-                        ? CurrentShape(x, y - 8) * 3 - dist * 0.004 + Rng.NextDouble() * 0.05   // flow first, then nearness
+                        ? CurrentShape(x - CurrentDir * self.Type.FanDX, y + self.Type.FanDY) * 3 - dist * 0.004 + Rng.NextDouble() * 0.05   // flow first, then nearness
                         : -dist * 0.02 + Rng.NextDouble() * 0.6;                                 // nearby, some variety
                     foreach (var o in Shrimp)
                         if (o != self && o.Type.FilterFeeder && Math.Abs(o.X - x) < 18 && Math.Abs(o.Y - y) < 10) score -= 1;

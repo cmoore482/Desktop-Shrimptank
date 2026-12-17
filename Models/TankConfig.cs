@@ -1,7 +1,7 @@
 namespace Desktop_Shrimptank.Models;
 
 public enum TankSize { Small, Medium, Large }
-public enum TankShape { Rectangle, Rounded, Bowl, Hexagon }
+public enum TankShape { Rectangle, Rounded, Bowl, Hexagon, Octagon, Bowfront, Flared, Capsule }
 public enum ScreenCorner { BottomRight, BottomLeft, TopRight, TopLeft, FullScreen }
 
 /// <summary>Always in front of other windows, or pinned behind all of them.</summary>
@@ -72,6 +72,9 @@ public sealed class DecorItem
     public int BurrowLength { get; set; } = 1;
     /// <summary>Burrows only: chamber size, 0 small, 1 medium, 2 large.</summary>
     public int BurrowChamber { get; set; } = 1;
+    /// <summary>Burrows only: pixels the resident crawdad has dug the chamber out by, on each side.</summary>
+    public int BurrowWidenLeft { get; set; }
+    public int BurrowWidenRight { get; set; }
 
     public override string ToString() => DecorInfo.Name(Kind);
 }
@@ -140,7 +143,7 @@ public sealed class TankConfig
     public (int Width, int Height) PixelDimensions => Size switch
     {
         TankSize.Small => (224, 128),
-        TankSize.Large => (352, 200),
+        TankSize.Large => (384, 216),
         _ => (288, 160),
     };
 

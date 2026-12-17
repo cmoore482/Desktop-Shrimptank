@@ -24,6 +24,7 @@ public static class SpriteLibrary
     public static void Reload()
     {
         Frames.Clear();
+        Loops.Clear();
         Thumbnails.Clear();
         Reloaded?.Invoke();
     }
@@ -39,6 +40,26 @@ public static class SpriteLibrary
             Frames[typeId] = frames;
         }
         return frames[frame & 1];
+    }
+
+    private static readonly Dictionary<string, PixelSprite[]?> Loops = new();
+
+    /// <summary>
+    /// Optional longer animation: &lt;id&gt;_&lt;name&gt;_0.png, _1.png, ... (name is walk, feed or idle).
+    /// Returns null when the type has no such loop, so the two-frame art is used instead.
+    /// </summary>
+    public static PixelSprite[]? GetLoop(string typeId, string name)
+    {
+        string key = typeId + "_" + name;
+        if (Loops.TryGetValue(key, out var loop)) return loop;
+        var list = new List<PixelSprite>();
+        for (int i = 0; i < 32; i++)
+        {
+            var f = LoadPng(key + "_" + i);
+            if (f is null) break;
+            list.Add(f);
+        }
+        return Loops[key] = list.Count > 0 ? list.ToArray() : null;
     }
 
     /// <summary>A WPF image of the standing frame, used for thumbnails in the editor.</summary>

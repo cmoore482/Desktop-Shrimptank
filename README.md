@@ -42,13 +42,13 @@ Each shrimp runs a small state machine (`Simulation/Shrimp.cs`):
 **Feeding:** *Feed pellets* drops pellets; critters line up with their mouths over a pellet and nibble it smaller until it's gone.
 *Add cucumber* pushes a cucumber slice on a skewer into the substrate; critters swim over, cling to it and eat it down over a few minutes.
 
-**Snails** (rabbit, trumpet, bladder, ramshorn, nerite) crawl slowly, climb rocks, the side glass and the "ceiling" (the underside of the
+**Snails** (trumpet, bladder, ramshorn, nerite) crawl slowly, climb rocks, the side glass and the "ceiling" (the underside of the
 water surface), sometimes let go and float slowly down, and pull into their shells when startled. Trumpet snails dig into the substrate.
 
 **Tilt:** every critter turns to match what it's on (rock slopes, tunnels, walls, ceiling, and nose-up/down while swimming).
 `Rendering/SpriteRotator.cs` turns sprites in 15-degree steps with crisp pixels and caches the results.
 
-Filter feeders (bamboo and vampire shrimp) head for high perches and fan the water for a long time.
+Filter feeders (bamboo shrimp) head for high perches and fan the water for a long time; bamboo shrimp never go into huts or burrows. The Thai micro crab is a tiny, shy crab that scuttles sideways and likes to hide.
 The dwarf crawdad can't swim; it marches at nearby critters, which makes them dart off, and loves burrows.
 
 ## Decor and stacking

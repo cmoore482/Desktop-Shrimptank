@@ -6,7 +6,8 @@ namespace Desktop_Shrimptank.Simulation;
 public sealed partial class Shrimp
 {
     /// <summary>How far in front of its middle a critter's mouth is, so it stands with its head over food.</summary>
-    private double MouthOffset => Type.IsSnail ? Math.Max(6, SpriteLibrary.GetFrame(Type.Id, 0).Width / 2 - 4) : 13;
+    private double MouthOffset => Type.IsSnail ? Math.Max(6, SpriteLibrary.GetFrame(Type.Id, 0).Width / 2 - 4)
+        : Type.IsCrab ? 0 : Math.Max(13, ArtWidth / 2 - 12);
 
     // ---------- Cucumber ----------
 
@@ -22,7 +23,7 @@ public sealed partial class Shrimp
     private bool TryGoToCucumber(TankSimulation tank)
     {
         var c = tank.Cucumber;
-        if (c is null || (!Type.CanSwim && !Type.IsSnail)) return false; // the crawdad can't reach it
+        if (c is null || (!Type.CanSwim && !Type.IsSnail && !Type.IsCrab)) return false;   // the crawdad can't reach it
         int clinging = 0;
         foreach (var s in tank.Shrimp) if (s._cucumberSpot is not null) clinging++;
         if (clinging >= 8) return false;
@@ -32,6 +33,19 @@ public sealed partial class Shrimp
         double side = rng.Next(2) == 0 ? -1 : 1;
         double dx = side * (Type.IsSnail ? 2 + rng.NextDouble() * r : 4 + rng.NextDouble() * (r + 4));
         double dy = -r + 6 + rng.NextDouble() * (2 * r - 4);
+        if (Type.IsCrab)
+        {
+            // Crabs don't swim: they walk to the skewer, climb up it and hang on under the slice.
+            if (!IsOnFloor) return false;
+            _cucumberSpot = (side * (1 + rng.NextDouble() * 2), r - 1);
+            _climbStick = true;
+            IsPerched = false;
+            _food = null;
+            _hideAt = null;
+            _targetX = c.X;
+            Begin(ShrimpState.Wander, tank);
+            return true;
+        }
         _cucumberSpot = (dx, dy);
         IsPerched = false;
         _food = null;
@@ -281,6 +295,9 @@ public sealed partial class Shrimp
                 if (tank.Cucumber is { } c)
                     target = Math.Clamp(Facing * Math.Atan2(c.SliceY - Y, Math.Max(Math.Abs(c.X - X), 0.001)) * 180 / Math.PI, -50, 50);
                 break;
+            case ShrimpState.Swim when Type.IsCrab:
+                target = 0;                                     // climbing the skewer: stays upright
+                break;
             case ShrimpState.Swim:
                 if (Math.Abs(mx) + Math.Abs(my) > 0.01)
                     target = Math.Clamp(Facing * Math.Atan2(my, Math.Max(Math.Abs(mx), 0.001)) * 180 / Math.PI, -35, 35);
@@ -302,7 +319,7 @@ public sealed partial class Shrimp
     {
         if (!IsPerched) return 0;
         int x = (int)Math.Round(X);
-        int half = Type.IsSnail ? 5 : Type.Territorial ? 9 : 8;
+        int half = Type.IsSnail ? 5 : Type.Territorial ? 9 : !double.IsNaN(Type.TailBendFrom) ? 17 : 8;
         int? yl = tank.StandSpotNear(x - half, Y, 6), yr = tank.StandSpotNear(x + half, Y, 6);
         // Hanging over an edge: feel from the middle instead, so it tips over the lip a little.
         // A jump bigger than the body is a step (a hut wall, the end of a log), not a slope: ignore that side.

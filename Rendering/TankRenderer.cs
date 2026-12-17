@@ -24,7 +24,11 @@ public static class TankRenderer
     /// </summary>
     public static void Render(TankSimulation sim, PixelBuffer buf, RenderCache cache)
     {
-        if (cache.Background is null || cache.Background.Length != buf.Pixels.Length) BuildStaticLayer(sim, buf, cache);
+        if (cache.Background is null || cache.Background.Length != buf.Pixels.Length || cache.TunnelVersion != sim.TunnelVersion)
+        {
+            BuildStaticLayer(sim, buf, cache);
+            cache.TunnelVersion = sim.TunnelVersion;
+        }
         Array.Copy(cache.Background!, buf.Pixels, buf.Pixels.Length);
 
         buf.Clip = cache.InsideGlass;
@@ -50,13 +54,15 @@ public static class TankRenderer
         if (burrowed.Count > 0)
         {
             buf.Clip = cache.InsideTunnels;
-            foreach (var s in burrowed) DrawShrimp(s, buf);
+            foreach (var s in burrowed) DrawShrimp(s, buf, sim);
+            var dust = Palettes.Substrate(sim.Config.Substrate).Mid;
+            foreach (var d in sim.DigDust) buf.BlendAlpha((int)d.X, (int)d.Y, dust & 0xFFFFFF, Math.Min(1, d.Life * 1.6));
             buf.Clip = cache.InsideGlass;
         }
 
         // Critters near the back glass can be hidden behind plants; everyone else is in front of them.
         // (Rocks, wood and huts are in the background layer, so critters are always in front of those.)
-        foreach (var s in back) DrawShrimp(s, buf);
+        foreach (var s in back) DrawShrimp(s, buf, sim);
 
         foreach (var d in sim.Decor)
         {
@@ -72,7 +78,7 @@ public static class TankRenderer
 
         if (sim.Cucumber is { } cucumber) DrawCucumber(cucumber, buf);
         foreach (var f in sim.Food) DrawFood(f, buf);
-        foreach (var s in front) DrawShrimp(s, buf);
+        foreach (var s in front) DrawShrimp(s, buf, sim);
         DrawCrumbs(sim, buf);
         foreach (var d in sim.Decor) if (d.Item.Kind == DecorKind.Duckweed) DrawDuckweed(sim, buf, d);
         foreach (var b in sim.Bubbles) DrawBubble(b, buf);
@@ -391,9 +397,32 @@ public static class TankRenderer
         foreach (var b in sim.Burrows) DrawBurrowMound(sim, buf, b.Decor.BaseX, sim.SubstrateTop + 3, sub, inside);
     }
 
-    private static void DrawShrimp(Shrimp s, PixelBuffer buf)
+    /// <summary>Uses the type's longer walk / filter / idle loops when it has them, else the two-frame art.</summary>
+    private static PixelSprite PickSprite(Shrimp s)
     {
-        var sprite = SpriteLibrary.GetFrame(s.Type.Id, s.Frame);
+        var (name, frameTime) = s.State switch
+        {
+            ShrimpState.Wander or ShrimpState.SeekFood or ShrimpState.GoHide or ShrimpState.Burrowing or ShrimpState.Swim or ShrimpState.ClimbDecor => ("walk", 0.15),
+            ShrimpState.Graze when s.Type.IsCrab => ("idle", 0.32),     // crabs only use the eating loop on real food
+            ShrimpState.Graze or ShrimpState.Eat or ShrimpState.EatCucumber => ("feed", 0.24),
+            _ => ("idle", 0.32),
+        };
+        var loop = SpriteLibrary.GetLoop(s.Type.Id, name);
+        if (loop is null) return SpriteLibrary.GetFrame(s.Type.Id, s.Frame);
+        int i = (int)(s.AnimClock / frameTime) % loop.Length;
+        return loop[i];
+    }
+
+    private static void DrawShrimp(Shrimp s, PixelBuffer buf, TankSimulation sim)
+    {
+        var sprite = PickSprite(s);
+        // Tail-draggers standing on something: the front turns to the slope and the tail bends onto the ground.
+        if (!double.IsNaN(s.Type.TailBendFrom) && (s.IsPerched || s.IsOnFloor) && s.BuryDepth <= 0
+            && s.State is not (ShrimpState.ClimbDecor or ShrimpState.Swim or ShrimpState.Sink or ShrimpState.Flee or ShrimpState.ClimbWall or ShrimpState.Ceiling))
+        {
+            TailBender.Draw(s, sprite, buf, sim);
+            return;
+        }
         int fx = (int)Math.Round(s.X), fy = (int)Math.Round(s.Y);
         bool flip = s.DrawFacing < 0;
 

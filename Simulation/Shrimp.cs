@@ -50,7 +50,9 @@ public sealed partial class Shrimp
         or ShrimpState.Burrowing or ShrimpState.EatCucumber or ShrimpState.ClimbWall or ShrimpState.Ceiling or ShrimpState.ClimbDecor) && !_hovering;
 
     /// <summary>How close to the side glass a critter's middle may get (about half a sprite).</summary>
-    private double Edge => Type.IsSnail ? Math.Max(9, SpriteLibrary.GetFrame(Type.Id, 0).Width / 2 - 2) : 24;
+    private double Edge => Type.IsSnail ? Math.Max(9, SpriteLibrary.GetFrame(Type.Id, 0).Width / 2 - 2) : Math.Max(24, ArtWidth / 2 - 2);
+    /// <summary>How long the critter really is: its art's width, unless the type says otherwise.</summary>
+    private double ArtWidth => double.IsNaN(Type.BodyWidth) ? SpriteLibrary.GetFrame(Type.Id, 0).Width : Type.BodyWidth;
 
     private double _timer;
     private double _animTimer;
@@ -66,10 +68,15 @@ public sealed partial class Shrimp
     private Burrow? _burrow;
     private int _pathIndex, _pathDir;
     private bool _inChamber;
+    /// <summary>A crawdad digging its chamber out: which end (-1 / 1, 0 = not digging), and how many more scoops.</summary>
+    private int _digSide, _digScoops;
+    private double _digTimer;
     /// <summary>A filter feeder holding its place in open water inside the wave maker's current.</summary>
     private bool _hovering;
     /// <summary>Swimming to a spot in the current to hold on there.</summary>
     private bool _holdInCurrent;
+    private bool _climbStick;      // crab walking to the cucumber skewer, about to climb it
+    private double _dropThrough;   // seconds left falling past ledges after hopping off one on purpose
 
     public Shrimp(ShrimpInstance instance, TankSimulation tank)
     {
@@ -126,6 +133,7 @@ public sealed partial class Shrimp
         _hideAt = null;
         _burrow = null;
         _cucumberSpot = null;
+        _climbStick = false;
         _hovering = _holdInCurrent = false;
         double power = Type.CanSwim ? 1 : 0.5; // crawdads scuttle back instead
         _vx = -Facing * (70 + Random.Shared.NextDouble() * 40) * power;
@@ -134,8 +142,12 @@ public sealed partial class Shrimp
         _timer = 0.5;
     }
 
+    /// <summary>Runs all the time; picks the frame of multi-frame animations (walk, filter, idle loops).</summary>
+    public double AnimClock { get; private set; }
+
     public void Update(double dt, TankSimulation tank)
     {
+        AnimClock += dt;
         UpdateBehaviour(dt, tank);
         UpdateTilt(dt, tank);
     }
@@ -170,8 +182,22 @@ public sealed partial class Shrimp
         {
             case ShrimpState.Wander:
                 Animate(Type.IsSnail ? 0.4 : 0.16);
+                if (_climbStick && WalkTowards(_targetX, Type.WalkSpeed, dt, tank))
+                {
+                    // At the foot of the skewer: climb straight up it to the underside of the slice.
+                    _climbStick = false;
+                    if (tank.Cucumber is { } cu && _cucumberSpot is { } spot)
+                    {
+                        _targetX = cu.X + spot.Dx;
+                        _targetY = cu.SliceY + spot.Dy;
+                        Begin(ShrimpState.Swim, tank);
+                    }
+                    else { _cucumberSpot = null; ChooseNext(tank); }
+                    break;
+                }
                 if (WalkTowards(_targetX, Type.WalkSpeed, dt, tank) || _timer <= 0)
                 {
+                    if (_climbStick) { _climbStick = false; _cucumberSpot = null; }   // gave up on the skewer
                     if (Type.IsSnail && SnailArrived(tank)) break;
                     ChooseNext(tank);
                 }
@@ -190,7 +216,7 @@ public sealed partial class Shrimp
 
             case ShrimpState.Swim:
                 Animate(Type.IsSnail ? 0.4 : 0.09); // legs paddle fast; snails glide
-                if (MoveTowards(_targetX, _targetY, Type.IsSnail ? Type.WalkSpeed : Type.WalkSpeed * 2.2, dt, tank))
+                if (MoveTowards(_targetX, _targetY, Type.IsSnail || Type.IsCrab ? Type.WalkSpeed : Type.WalkSpeed * 2.2, dt, tank))
                 {
                     if (_cucumberSpot is not null) { BeginCucumber(tank); break; }
                     if (_hideAt is not null) { Begin(ShrimpState.Hidden, tank); break; }
@@ -303,6 +329,7 @@ public sealed partial class Shrimp
         _pathIndex = 1;
         _pathDir = 1;
         _inChamber = false;
+        _digSide = 0;
         _evicted = false;
         ClaimBurrowIfFree(_burrow);
     }
@@ -313,15 +340,46 @@ public sealed partial class Shrimp
         if (UpdateBurrowRivals(dt, tank, b)) return;
         if (_inChamber)
         {
-            Animate(_timer > 0 && Math.Abs(_targetX - X) > 1 ? 0.18 : 0.6);
+            if (b.Resident != this) _digSide = 0;
+            Animate(_digSide != 0 && Math.Abs(_targetX - X) <= 0.5 ? 0.12 : _timer > 0 && Math.Abs(_targetX - X) > 1 ? 0.18 : 0.6);
             if (Math.Abs(_targetX - X) > 0.5)
             {
                 Facing = _targetX > X ? 1 : -1;
                 X += Math.Sign(_targetX - X) * Math.Min(Math.Abs(_targetX - X), Type.WalkSpeed * 0.6 * dt);
             }
+            else if (_digSide != 0)
+            {
+                // At the end wall: scrape it back a pixel at a time, kicking soil up behind.
+                Facing = _digSide;
+                _timer = Math.Max(_timer, 2);
+                _digTimer -= dt;
+                if (tank.Rng.NextDouble() < dt * 3) tank.AddDigDust(X + _digSide * 8, Y);
+                if (_digTimer <= 0)
+                {
+                    // Claws in, then a whole chunk of soil comes away at once.
+                    _digTimer = 1.4 + tank.Rng.NextDouble() * 1.2;
+                    int got = b.DigChunk(_digSide, 4 + tank.Rng.Next(4), tank);
+                    for (int i = 0; i < got * 3; i++) tank.AddDigDust(X + _digSide * (8 + tank.Rng.NextDouble() * got), Y);
+                    if (got > 0 && --_digScoops > 0)
+                        _targetX = _digSide < 0 ? b.ChamberSpan.Left : b.ChamberSpan.Right;
+                    else
+                        _digSide = 0;
+                }
+            }
             else if (tank.Rng.NextDouble() < dt * 0.3)
             {
-                _targetX = b.ChamberSpan.Left + tank.Rng.NextDouble() * (b.ChamberSpan.Right - b.ChamberSpan.Left);
+                int side = tank.Rng.Next(2) * 2 - 1;
+                if (!b.CanWiden(side)) side = -side;
+                if (Type.Territorial && b.Resident == this && b.CanWiden(side) && tank.Rng.NextDouble() < 0.2)
+                {
+                    // The resident shapes its own chamber: off to one end to dig it out a bit.
+                    _digSide = side;
+                    _digScoops = 1 + tank.Rng.Next(3);
+                    _digTimer = 1.0;
+                    _targetX = side < 0 ? b.ChamberSpan.Left : b.ChamberSpan.Right;
+                }
+                else
+                    _targetX = b.ChamberSpan.Left + tank.Rng.NextDouble() * (b.ChamberSpan.Right - b.ChamberSpan.Left);
             }
             if (_timer <= 0)
             {
@@ -373,6 +431,7 @@ public sealed partial class Shrimp
             _vy = Math.Min(_vy + 30 * dt, Type.IsSnail ? 6 : Type.CanSwim ? 9 : 30); // shrimp drift, snails float down slowly, crawdads drop
         }
         _vx *= Math.Pow(0.08, dt);
+        _dropThrough -= dt;
         double oldY = Y;
         X += (_vx + tank.CurrentVX(X, Y - 6) * 0.6) * dt;   // drifting critters get carried by the wave maker
         Y += _vy * dt;
@@ -385,7 +444,7 @@ public sealed partial class Shrimp
             int x = (int)Math.Round(X);
             for (int y = (int)Math.Floor(oldY); y <= (int)Math.Ceiling(Y); y++)
             {
-                if (y < tank.FloorY(Depth) - 1 && tank.IsStandSpot(x, y))
+                if (_dropThrough <= 0 && y < tank.FloorY(Depth) - 1 && tank.IsStandSpot(x, y))
                 {
                     Y = y;
                     IsPerched = true;
@@ -461,8 +520,13 @@ public sealed partial class Shrimp
         return false;
     }
 
+    /// <summary>Big filter feeders (bamboo shrimp) only fan from a ledge; on the floor they just stand about.</summary>
+    private bool LedgeFeeder => Type.FilterFeeder && Type.FanDX > 0;
+
     private void Begin(ShrimpState state, TankSimulation tank)
     {
+        if (state == ShrimpState.Graze && LedgeFeeder && !IsPerched) state = ShrimpState.Rest;
+        if (state != ShrimpState.Wander && _climbStick) { _climbStick = false; if (state != ShrimpState.Swim) _cucumberSpot = null; }
         State = state;
         if (state is not (ShrimpState.Graze or ShrimpState.Rest)) _hovering = false;
         var rng = tank.Rng;
@@ -499,7 +563,7 @@ public sealed partial class Shrimp
         }
 
         // Filter feeders want to be up high; if one is on the floor it heads for a perch.
-        if (Type.FilterFeeder && !IsPerched && rng.NextDouble() < Type.PerchChance && TryClimbToPerch(tank)) return;
+        if (Type.FilterFeeder && !IsPerched && (LedgeFeeder || rng.NextDouble() < Type.PerchChance) && TryClimbToPerch(tank)) return;
 
         // Sometimes pop into a hut or burrow.
         // Crawdads live in burrows when there are any: they head back to one most of the time.
@@ -515,7 +579,7 @@ public sealed partial class Shrimp
         if (roll < rest + graze) { Begin(ShrimpState.Graze, tank); return; }
 
         // Moving. On a platform, sometimes hop off instead of walking about.
-        if (IsPerched && rng.NextDouble() < (Type.FilterFeeder ? 0.1 : 0.45))
+        if (IsPerched && !LedgeFeeder && rng.NextDouble() < (Type.FilterFeeder ? 0.1 : 0.45))
         {
             IsPerched = false;
             _vx = (rng.NextDouble() - 0.5) * 20;
@@ -552,24 +616,35 @@ public sealed partial class Shrimp
     private void ChooseNextInCurrent(TankSimulation tank)
     {
         var rng = tank.Rng;
-        if (IsPerched && tank.CurrentShape(X, Y - 8) > 0.4)
-        {
-            Facing = -tank.CurrentDir;
-            Begin(rng.NextDouble() < 0.12 ? ShrimpState.Rest : ShrimpState.Graze, tank);
-            return;
-        }
+        _hovering = false;
+        // How well the fans would sit in the jet standing at (x, y) facing upstream.
+        double FanFlow(double x, double y) => tank.CurrentShape(x - tank.CurrentDir * Type.FanDX, y + Type.FanDY);
+        var ledge = tank.BestClimbSpot(this, Edge);
+        double best = ledge is { } l ? FanFlow(l.X, l.Y) : 0;
+        double here = FanFlow(X, Y);
+
         if (IsPerched)
         {
-            // Wrong ledge: hop down and head for a better one.
+            // Stay on this ledge when the fans are in the flow, or when no other ledge is clearly better.
+            if (here > 0.4 || here >= best - 0.1)
+            {
+                Facing = -tank.CurrentDir;
+                Begin(rng.NextDouble() < 0.12 ? ShrimpState.Rest : ShrimpState.Graze, tank);
+                return;
+            }
+            // Wrong ledge: hop down and head for a better one. It drops past this ledge (otherwise it would land
+            // straight back on it and hop again forever).
             IsPerched = false;
-            _vx = 0;
+            _vx = ledge is { } to ? Math.Sign(to.X - X) * 25 : 0;
+            _dropThrough = 0.8;
             Begin(ShrimpState.Sink, tank);
             return;
         }
-        if (TryClimbToPerch(tank)) return;
-        // Nothing to climb: stand on the floor as close to the pump as it can and fan there.
-        double target = tank.ClampX(tank.PumpX + tank.CurrentDir * 30, Y, Edge);
-        if (Math.Abs(target - X) > 6) { _targetX = target; Begin(ShrimpState.Wander, tank); return; }
+        // On the floor: climb the ledge that puts the fans best in the flow.
+        double floorX = tank.ClampX(tank.PumpX + tank.CurrentDir * (30 + Type.FanDX), Y, Edge);
+        if (ledge is not null && best >= FanFlow(floorX, Y) && TryClimbToPerch(tank)) return;
+        // Nothing better to climb: stand on the floor as close to the pump as it can and fan there.
+        if (Math.Abs(floorX - X) > 6) { _targetX = floorX; Begin(ShrimpState.Wander, tank); return; }
         Facing = -tank.CurrentDir;
         Begin(ShrimpState.Graze, tank);
     }

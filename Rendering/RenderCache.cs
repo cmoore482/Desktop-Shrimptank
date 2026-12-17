@@ -9,6 +9,8 @@ namespace Desktop_Shrimptank.Rendering;
 public sealed class RenderCache
 {
     public uint[]? Background;
+    /// <summary>The tank's tunnel version the background was painted for.</summary>
+    public int TunnelVersion = -1;
     public bool[]? InsideGlass;
     public bool[]? InsideTunnels;
     public readonly List<int> GlassOutline = new();
