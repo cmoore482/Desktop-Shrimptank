@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         RipplesBox.IsChecked = Config.Ripples;
         ParticlesBox.IsChecked = Config.Particles;
         CausticsBox.IsChecked = Config.Caustics;
+        ShimmerBox.IsChecked = Config.Shimmer;
         WaveSideBox.ItemsSource = new[] { "On left glass", "On right glass" };
         LoadWaveMaker();
         _loading = false;
@@ -83,6 +84,7 @@ public partial class MainWindow : Window
         Config.Ripples = RipplesBox.IsChecked == true;
         Config.Particles = ParticlesBox.IsChecked == true;
         Config.Caustics = CausticsBox.IsChecked == true;
+        Config.Shimmer = ShimmerBox.IsChecked == true;
         Config.WaveMaker = WaveBox.IsChecked == true;
         Config.WaveMakerRight = WaveSideBox.SelectedIndex == 1;
         WaveSideBox.IsEnabled = Config.WaveMaker;
@@ -122,6 +124,7 @@ public partial class MainWindow : Window
         RipplesBox.IsChecked = Config.Ripples;
         ParticlesBox.IsChecked = Config.Particles;
         CausticsBox.IsChecked = Config.Caustics;
+        ShimmerBox.IsChecked = Config.Shimmer;
         LoadWaveMaker();
         _loading = false;
         RefreshDecorList();

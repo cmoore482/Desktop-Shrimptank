@@ -40,6 +40,7 @@
                 <CheckBox x:Name="RipplesBox" Content="Surface ripples" Click="Tank_Changed" />
                 <CheckBox x:Name="ParticlesBox" Content="Floating particles" Click="Tank_Changed" />
                 <CheckBox x:Name="CausticsBox" Content="Light shimmer on the floor" Click="Tank_Changed" />
+                <CheckBox x:Name="ShimmerBox" Content="Light shimmer on the critters" Click="Tank_Changed" />
                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                     <CheckBox x:Name="WaveBox" Content="Wave maker" VerticalAlignment="Center" Click="Tank_Changed"
                               ToolTip="A pump on the glass that makes a current. Filter feeders sit in it and fan the water." />

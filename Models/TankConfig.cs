@@ -117,6 +117,8 @@ public sealed class TankConfig
     public bool Particles { get; set; }
     /// <summary>Shimmering patches of light on the substrate.</summary>
     public bool Caustics { get; set; }
+    /// <summary>Light ripples and twinkles over the critters' shells.</summary>
+    public bool Shimmer { get; set; } = true;
     /// <summary>A pump on the side glass that makes a current across the tank.</summary>
     public bool WaveMaker { get; set; }
     /// <summary>Pump on the right glass (pushing left) instead of the left glass.</summary>
@@ -143,6 +145,7 @@ public sealed class TankConfig
         Ripples = fresh.Ripples;
         Particles = fresh.Particles;
         Caustics = fresh.Caustics;
+        Shimmer = fresh.Shimmer;
         WaveMaker = fresh.WaveMaker;
         WaveMakerRight = fresh.WaveMakerRight;
         Decor = fresh.Decor;

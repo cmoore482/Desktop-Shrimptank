@@ -32,6 +32,7 @@ public static class TankRenderer
         Array.Copy(cache.Background!, buf.Pixels, buf.Pixels.Length);
 
         buf.Clip = cache.InsideGlass;
+        DrawBackPlants(sim, buf, cache);
         if (sim.Config.Ripples) DrawSurfaceRipple(sim, buf);
         if (sim.Config.LightRays) DrawLightRays(sim, buf);
         if (sim.Config.Caustics) DrawCaustics(sim, buf);
@@ -150,6 +151,9 @@ public static class TankRenderer
             if (y > rim + 6 && y < rim + 30) cache.GlassShine.Add((y * w + l + 3, 0.25));
         }
 
+        var isWater = new bool[w * h];
+        for (int i = 0; i < isWater.Length; i++) isWater[i] = inside[i] && buf.Pixels[i] == waterOnly[i] && i / w < sim.SubstrateTop;
+        cache.IsWater = isWater;
         cache.InsideGlass = inside;
         cache.InsideTunnels = tunnels;
         cache.Background = (uint[])buf.Pixels.Clone();
@@ -157,10 +161,44 @@ public static class TankRenderer
 
     private static void DrawSurfaceRipple(TankSimulation sim, PixelBuffer buf)
     {
+        double t = sim.Time;
         for (int x = 0; x < sim.Width; x++)
         {
-            int wave = Math.Sin(x * 0.25 + sim.Time * 2) > 0.6 ? 1 : 0;
-            buf.BlendAlpha(x, sim.WaterTop + wave, 0xFFFFFF, 0.55);
+            int wave = Math.Sin(x * 0.25 + t * 2) > 0.6 ? 1 : 0;
+            buf.BlendAlpha(x, sim.WaterTop + wave, 0xEBF8FF, 0.85);
+            if (Math.Sin(x * 0.31 - t * 2.3) > 0.5) buf.BlendAlpha(x, sim.WaterTop + wave + 1, 0xFFFFFF, 0.4);   // glints just under the surface
+        }
+    }
+
+    /// <summary>
+    /// Dim plant silhouettes far behind everything, swaying gently, so the water has depth (like the showcases).
+    /// </summary>
+    private static void DrawBackPlants(TankSimulation sim, PixelBuffer buf, RenderCache cache)
+    {
+        var water = cache.IsWater; if (water is null) return;
+        int w = sim.Width, floor = sim.SubstrateTop, span = floor - sim.WaterTop;
+        int n = Math.Max(3, w / 45);
+        double t = sim.Time;
+        uint[] cols = { 0x2F6E52, 0x2A5E4A, 0x37795A };
+        for (int i = 0; i < n; i++)
+        {
+            double px = PixelBuffer.Hash(i, 1, 77) * w;
+            int hgt = (int)((0.35 + 0.4 * PixelBuffer.Hash(i, 2, 77)) * span);
+            double phase = PixelBuffer.Hash(i, 3, 77) * 6;
+            uint col = cols[(int)(PixelBuffer.Hash(i, 4, 77) * 3) % 3];
+            void Put(int x, int y, double a)
+            {
+                if ((uint)x < (uint)w && (uint)y < (uint)sim.Height && water[y * w + x]) buf.BlendAlpha(x, y, col, a);
+            }
+            for (int y = 0; y < hgt; y++)
+            {
+                int yy = floor - y;
+                double sway = Math.Sin(t * 1.1 + phase + y * 0.07) * Math.Pow(y / (double)hgt, 1.5) * 4;
+                int x = (int)(px + sway);
+                Put(x, yy, 0.6); Put(x + 1, yy, 0.6);
+                if (y % 6 == 3)
+                    for (int k = 1; k < 5; k++) { Put(x - k, yy - k / 2, 0.5); Put(x + 1 + k, yy - k / 2, 0.5); }
+            }
         }
     }
 
@@ -214,16 +252,21 @@ public static class TankRenderer
 
     private static void DrawLightRays(TankSimulation sim, PixelBuffer buf)
     {
-        for (int i = 0; i < 3; i++)
+        double t = sim.Time, scale = Math.Max(1, sim.Width / 250.0);
+        int top = sim.WaterTop + 1, floor = sim.SubstrateTop;
+        for (int k = 0; k < 4; k++)
         {
-            double baseX = (i * 0.33 + 0.1) * sim.Width + Math.Sin(sim.Time * 0.3 + i * 2) * 10;
-            int width = 6 + i * 3;
-            for (int y = sim.WaterTop; y < sim.SubstrateTop; y++)
+            double x0 = (k * sim.Width / 3.4 + 8 * scale * Math.Sin(t * 0.4 + k)) % (sim.Width + 30 * scale) - 15 * scale;
+            double wid = (6 + 3 * Math.Sin(t * 0.7 + k * 2)) * scale;
+            for (int y = top; y < floor; y++)
             {
-                double fade = 1 - (y - sim.WaterTop) / (double)(sim.SubstrateTop - sim.WaterTop);
-                int x0 = (int)(baseX + y * 0.4);
-                for (int x = x0; x < x0 + width; x++)
-                    buf.BlendAlpha(x, y, 0xFFFFFF, 0.07 * fade);
+                double depth = (y - top) / (double)(floor - top);
+                double xs = x0 + (y - top) * 0.45;
+                for (int x = (int)(xs - wid); x <= (int)(xs + wid); x++)
+                {
+                    double f = 1 - Math.Abs(x - xs) / wid;
+                    if (f > 0 && f * (1 - depth) > Bayer[(y & 3) * 4 + (x & 3)]) buf.BlendAlpha(x, y, 0xDCF5FF, 0.12 * f + 0.04);
+                }
             }
         }
     }
@@ -257,11 +300,13 @@ public static class TankRenderer
     private static void DrawSubstrate(TankSimulation sim, PixelBuffer buf)
     {
         var sub = Palettes.Substrate(sim.Config.Substrate);
-        for (int x = 0; x < sim.Width; x++)
+        int w = sim.Width, h = sim.Height;
+        var tops = new int[w];
+        for (int x = 0; x < w; x++)
         {
             int bump = (int)(PixelBuffer.Hash(x / 3, 0, 7) * 3) - 1;
-            int top = sim.SubstrateTop + bump;
-            for (int y = top; y < sim.Height; y++)
+            int top = sim.SubstrateTop + bump; tops[x] = top;
+            for (int y = top; y < h; y++)
             {
                 uint c;
                 if (y == top) c = Palettes.Outline;
@@ -274,12 +319,41 @@ public static class TankRenderer
                     uint baseC = layer % 3 == 0 ? sub.Mid : PixelBuffer.Lerp(sub.Mid, sub.Dark, layer % 3 == 1 ? 0.45 : 0.25);
                     c = n < 0.06 ? sub.Light : n > 0.9 ? sub.Dark : baseC;
                 }
-                else
-                {
-                    double n = PixelBuffer.Hash(x / 2, y / 2, 3);
-                    c = n < 0.15 ? sub.Light : n > 0.8 ? sub.Dark : sub.Mid;
-                }
+                else c = PixelBuffer.Lerp(sub.Mid, sub.Dark, 0.35 + 0.4 * (y - top) / Math.Max(1.0, h - top));   // shadow between the stones
                 buf.Set(x, y, c);
+            }
+        }
+        // Shaded pebbles, lit from the top left, painted back to front (the showcase gravel).
+        int bottom = sim.HasBurrows ? Math.Min(h, sim.LaneBottom + 2) : h;
+        if (bottom <= sim.SubstrateTop) return;
+        bool fine = sub.Name.Contains("sand", StringComparison.OrdinalIgnoreCase);
+        bool soil = sub.Name == "Aquasoil";
+        double rMin = fine ? 0.7 : soil ? 0.9 : 1.2, rMax = fine ? 1.3 : soil ? 1.6 : 2.8;
+        int count = (int)(w * (bottom - sim.SubstrateTop) / (fine ? 2.2 : soil ? 3.0 : 5.0));
+        var rng = new Random(1234 + w * 7 + h);
+        uint[] tones = { sub.Light, sub.Mid, sub.Dark, PixelBuffer.Lerp(sub.Light, sub.Mid, 0.5), PixelBuffer.Lerp(sub.Mid, sub.Dark, 0.5), sub.Mid };
+        var stones = new (double X, double Y, double Rx, double Ry, uint C)[count];
+        for (int i = 0; i < count; i++)
+        {
+            double rx = rMin + rng.NextDouble() * (rMax - rMin);
+            double ry = soil ? rx * (0.85 + rng.NextDouble() * 0.2) : rx * (0.6 + rng.NextDouble() * 0.25);
+            stones[i] = (rng.NextDouble() * w, sim.SubstrateTop + rng.NextDouble() * (bottom - sim.SubstrateTop + 1), rx, ry, tones[rng.Next(tones.Length)]);
+        }
+        Array.Sort(stones, (a, b) => a.Y.CompareTo(b.Y));
+        const double lx = -0.45, ly = -0.75, lz = 0.5; double ln = Math.Sqrt(lx * lx + ly * ly + lz * lz);
+        foreach (var (cx, cy, rx, ry, c) in stones)
+        {
+            uint[] ramp = { PixelBuffer.Lerp(c, 0xFF1E1814, 0.55), PixelBuffer.Lerp(c, 0xFF1E1814, 0.3), c, PixelBuffer.Lerp(c, 0xFFFFFAEB, 0.25) };
+            for (int y = (int)Math.Floor(cy - ry); y <= (int)Math.Ceiling(cy + ry); y++)
+            for (int x = (int)Math.Floor(cx - rx); x <= (int)Math.Ceiling(cx + rx); x++)
+            {
+                if ((uint)x >= (uint)w || y >= bottom) continue;
+                if (y <= tops[x] + 1) continue;                       // keep the clean ground line the critters walk on
+                double u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry, d2 = u * u + v * v;
+                if (d2 > 1) continue;
+                double nz = Math.Sqrt(1 - d2);
+                double lit = Math.Max(0, (u * lx + v * ly + nz * lz) / ln);
+                buf.Set(x, y, ramp[Math.Clamp((int)(lit * 4), 0, 3)]);
             }
         }
     }
@@ -501,7 +575,47 @@ public static class TankRenderer
         return loop[i];
     }
 
+    private static uint[] _shimmerScratch = new uint[4096];
+
+    /// <summary>
+    /// Draws a critter, then plays light over it like the showcases: rippling water light (caustics) slides over
+    /// its body and the brightest bits of the shell twinkle. Only pixels the critter itself painted are touched.
+    /// </summary>
     private static void DrawShrimp(Shrimp s, PixelBuffer buf, TankSimulation sim)
+    {
+        var art = SpriteLibrary.GetFrame(s.Type.Id, 0);
+        int d = Math.Max(art.Width, art.Height) + 6;
+        int x0 = Math.Max(0, (int)s.X - d), x1 = Math.Min(buf.Width - 1, (int)s.X + d);
+        int y0 = Math.Max(0, (int)s.Y - d - 4), y1 = Math.Min(buf.Height - 1, (int)s.Y + d / 2 + 2);
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        if (bw <= 0 || bh <= 0) { DrawShrimpCore(s, buf, sim); return; }
+        if (_shimmerScratch.Length < bw * bh) _shimmerScratch = new uint[bw * bh];
+        var px = buf.Pixels; int W = buf.Width;
+        for (int y = 0; y < bh; y++) Array.Copy(px, (y + y0) * W + x0, _shimmerScratch, y * bw, bw);
+        DrawShrimpCore(s, buf, sim);
+        if (!sim.Config.Shimmer) return;
+        double t = sim.Time; int tick = (int)(t * 7);
+        for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++)
+        {
+            int i = (y + y0) * W + x + x0;
+            uint c = px[i];
+            if (c == _shimmerScratch[y * bw + x]) continue;
+            int wx = x + x0, wy = y + y0;
+            int r = (int)((c >> 16) & 255), g = (int)((c >> 8) & 255), b = (int)(c & 255);
+            double lum = (r * 0.3 + g * 0.59 + b * 0.11) / 255.0;
+            // Water light rippling over the body (same pattern as on the gravel, so it reads as one light).
+            double v = Math.Sin(wx * 0.35 + t * 2.1) + Math.Sin(wx * 0.23 - wy * 0.9 - t * 1.7) + Math.Sin((wx + wy) * 0.17 + t * 1.3);
+            double k = v > 1.5 ? Math.Min(0.28, (v - 1.5) * 0.3) : 0;
+            // Twinkles on the shiny, light parts of the shell.
+            if (lum > 0.55 && PixelBuffer.Hash(wx + tick * 17, wy, 91) < 0.035) k += 0.45;
+            if (k <= 0) continue;
+            k *= 0.35 + 0.65 * lum;                               // dark outlines barely catch it
+            px[i] = PixelBuffer.Lerp(c, 0xFFFFFFF4, k);
+        }
+    }
+
+    private static void DrawShrimpCore(Shrimp s, PixelBuffer buf, TankSimulation sim)
     {
         var sprite = PickSprite(s);
         // Tail-draggers standing on something: the front turns to the slope and the tail bends onto the ground.
@@ -518,6 +632,9 @@ public static class TankRenderer
         }
         int fx = (int)Math.Round(s.X), fy = (int)Math.Round(s.Y);
         bool flip = s.DrawFacing < 0;
+        // Out in open water they bob gently as they paddle, like the showcase animations.
+        if (s.State is ShrimpState.Swim or ShrimpState.Sink && !s.IsOnFloor && !s.IsPerched && s.RidingOn is null && !s.Type.Plankton && !s.AtSurface)
+            fy += (int)Math.Round(Math.Sin(s.AnimClock * 4.5 + (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(s) % 97) * 0.13) * 0.9);
 
         if (s.BuryDepth > 0)
         {

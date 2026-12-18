@@ -88,7 +88,7 @@ public static class SpriteLibrary
                 src.CopyPixels(bytes, w * 4, 0);
                 var px = new uint[w * h];
                 Buffer.BlockCopy(bytes, 0, px, 0, bytes.Length);
-                return new PixelSprite(w, h, px);
+                return Desktop_Shrimptank.Rendering.SpriteStyle.Apply(new PixelSprite(w, h, px));
             }
             catch (Exception)
             {
