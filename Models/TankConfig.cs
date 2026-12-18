@@ -111,6 +111,12 @@ public sealed class TankConfig
     public string Substrate { get; set; } = Palettes.SubstratePresets[0].Name;
     public bool Bubbler { get; set; } = true;
     public bool LightRays { get; set; } = true;
+    /// <summary>Ripples along the water surface.</summary>
+    public bool Ripples { get; set; } = true;
+    /// <summary>Tiny specks drifting in the water.</summary>
+    public bool Particles { get; set; }
+    /// <summary>Shimmering patches of light on the substrate.</summary>
+    public bool Caustics { get; set; }
     /// <summary>A pump on the side glass that makes a current across the tank.</summary>
     public bool WaveMaker { get; set; }
     /// <summary>Pump on the right glass (pushing left) instead of the left glass.</summary>
@@ -134,6 +140,9 @@ public sealed class TankConfig
         Substrate = fresh.Substrate;
         Bubbler = fresh.Bubbler;
         LightRays = fresh.LightRays;
+        Ripples = fresh.Ripples;
+        Particles = fresh.Particles;
+        Caustics = fresh.Caustics;
         WaveMaker = fresh.WaveMaker;
         WaveMakerRight = fresh.WaveMakerRight;
         Decor = fresh.Decor;

@@ -32,8 +32,10 @@ public static class TankRenderer
         Array.Copy(cache.Background!, buf.Pixels, buf.Pixels.Length);
 
         buf.Clip = cache.InsideGlass;
-        DrawSurfaceRipple(sim, buf);
+        if (sim.Config.Ripples) DrawSurfaceRipple(sim, buf);
         if (sim.Config.LightRays) DrawLightRays(sim, buf);
+        if (sim.Config.Caustics) DrawCaustics(sim, buf);
+        if (sim.Config.Particles) DrawParticles(sim, buf);
         if (sim.HasCurrent) DrawCurrentStreaks(sim, buf);
 
         // Sort once into reusable lists (no allocations per frame).
@@ -49,6 +51,9 @@ public static class TankRenderer
         }
         back.Sort(cache.ByDepth);
         front.Sort(cache.ByDepth);
+        // Riders sit on top of their host, so they go last.
+        for (int i = 0, n = front.Count; i < n; i++)
+            if (front[i].RidingOn is not null) { var r = front[i]; front.RemoveAt(i); front.Add(r); i--; n--; }
 
         // Critters down a burrow are seen through the soil: only the parts inside the tunnel show.
         if (burrowed.Count > 0)
@@ -77,13 +82,28 @@ public static class TankRenderer
         foreach (var d in sim.Decor) if (d.Item.Kind == DecorKind.Carpet) DrawCarpet(sim, buf, d);
 
         if (sim.Cucumber is { } cucumber) DrawCucumber(cucumber, buf);
-        foreach (var f in sim.Food) DrawFood(f, buf);
+        foreach (var f in sim.Food) DrawFood(f, buf, sim);
         foreach (var s in front) DrawShrimp(s, buf, sim);
         DrawCrumbs(sim, buf);
         foreach (var d in sim.Decor) if (d.Item.Kind == DecorKind.Duckweed) DrawDuckweed(sim, buf, d);
         foreach (var b in sim.Bubbles) DrawBubble(b, buf);
         if (sim.HasCurrent) DrawWaveMaker(sim, buf);
 
+        // Everything that moved or was drawn this frame takes on the water's colour and light too.
+        {
+            var px = buf.Pixels; var bg = cache.Background!; var ins = cache.InsideGlass!; int bw = buf.Width;
+            for (int i = 0; i < px.Length; i++)
+                if (ins[i] && px[i] != bg[i]) px[i] = Tint(px[i], i / bw, cache.RowTint);
+        }
+        // An almond leaf stains the water a little tea-coloured.
+        if (sim.HasAlmondLeaf)
+        {
+            var leaf = sim.Food.First(f => f.Kind == FoodKind.AlmondLeaf);
+            double a = 0.09 * Math.Clamp(leaf.Amount / leaf.Full * 2, 0, 1);
+            var px = buf.Pixels; var ins = cache.InsideGlass!;
+            for (int i = 0; i < px.Length; i++)
+                if (ins[i]) px[i] = PixelBuffer.Lerp(px[i], 0xFF8A5A2A, a);
+        }
         buf.Clip = null;
         foreach (int i in cache.GlassOutline) buf.Pixels[i] = Palettes.Outline;
         foreach (var (i, alpha) in cache.GlassShine) buf.BlendAlpha(i % buf.Width, i / buf.Width, 0xFFFFFF, alpha);
@@ -96,6 +116,8 @@ public static class TankRenderer
         buf.Clip = null;
         buf.Clear();
         DrawWater(sim, buf);
+        var waterOnly = (uint[])buf.Pixels.Clone();
+        BuildTint(sim, cache);
         DrawSubstrate(sim, buf);
         if (sim.HasBurrows) DrawBurrows(sim, buf);
         foreach (var d in sim.Decor)
@@ -114,6 +136,7 @@ public static class TankRenderer
             int i = y * w + x;
             if (!m[x, y]) { buf.Pixels[i] = 0; continue; } // outside the glass is see-through
             inside[i] = true;
+            if (buf.Pixels[i] != waterOnly[i]) buf.Pixels[i] = Tint(buf.Pixels[i], y, cache.RowTint);   // soil, rocks, wood
             tunnels[i] = y < sim.SubstrateTop + 2 || sim.TunnelMask[x, y];
             if (!In(x - 1, y) || !In(x + 1, y) || !In(x, y + 1) || y == rim) cache.GlassOutline.Add(i);
         }
@@ -139,6 +162,39 @@ public static class TankRenderer
             int wave = Math.Sin(x * 0.25 + sim.Time * 2) > 0.6 ? 1 : 0;
             buf.BlendAlpha(x, sim.WaterTop + wave, 0xFFFFFF, 0.55);
         }
+    }
+
+    /// <summary>
+    /// Works out how the water colours what's in it, row by row: a cast of the water's hue, and less light
+    /// the deeper (and darker) the water gets, so pink water makes everything rosy and night water dims it.
+    /// </summary>
+    private static void BuildTint(TankSimulation sim, RenderCache cache)
+    {
+        var water = Palettes.Water(sim.Config.Water);
+        int h = sim.Height;
+        if (cache.RowTint.Length != h * 3) cache.RowTint = new float[h * 3];
+        static double Lum(uint c) => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255.0;
+        double topLum = Math.Max(0.05, Lum(water.Top));
+        const double cast = 0.3;
+        for (int y = 0; y < h; y++)
+        {
+            double t = Math.Clamp((y - sim.WaterTop) / (double)(h - sim.WaterTop), 0, 1);
+            uint wc = PixelBuffer.Lerp(water.Top, water.Bottom, t);
+            double lum = Math.Max(0.05, Lum(wc));
+            double bright = 1 - 0.45 * (1 - Math.Min(1, lum / topLum)) - 0.1 * (1 - topLum);
+            for (int ch = 0; ch < 3; ch++)
+            {
+                double v = ((wc >> (16 - 8 * ch)) & 255) / 255.0 / lum;   // the water's hue, at even brightness
+                cache.RowTint[y * 3 + ch] = (float)((1 - cast + cast * v) * bright);
+            }
+        }
+    }
+
+    private static uint Tint(uint c, int y, float[] rowTint)
+    {
+        if ((uint)(y * 3 + 2) >= (uint)rowTint.Length) return c;
+        int r = (int)(((c >> 16) & 255) * rowTint[y * 3]), g = (int)(((c >> 8) & 255) * rowTint[y * 3 + 1]), b = (int)((c & 255) * rowTint[y * 3 + 2]);
+        return (c & 0xFF000000) | ((uint)Math.Min(255, r) << 16) | ((uint)Math.Min(255, g) << 8) | (uint)Math.Min(255, b);
     }
 
     private static void DrawWater(TankSimulation sim, PixelBuffer buf)
@@ -169,6 +225,32 @@ public static class TankRenderer
                 for (int x = x0; x < x0 + width; x++)
                     buf.BlendAlpha(x, y, 0xFFFFFF, 0.07 * fade);
             }
+        }
+    }
+
+    /// <summary>Soft patches of light that wander over the top of the substrate.</summary>
+    private static void DrawCaustics(TankSimulation sim, PixelBuffer buf)
+    {
+        double t = sim.Time;
+        for (int y = sim.SubstrateTop; y < sim.SubstrateTop + 6 && y < sim.Height; y++)
+        for (int x = 0; x < sim.Width; x++)
+        {
+            double v = Math.Sin(x * 0.21 + t * 1.3) + Math.Sin(x * 0.09 - t * 0.8 + y) + Math.Sin((x + y * 3) * 0.13 + t * 0.6);
+            if (v > 1.6) buf.BlendAlpha(x, y, 0xFFFFFF, Math.Min(0.3, (v - 1.6) * 0.35) * (1 - (y - sim.SubstrateTop) / 6.0));
+        }
+    }
+
+    /// <summary>Little specks of drifting matter, each slowly sinking and swaying.</summary>
+    private static void DrawParticles(TankSimulation sim, PixelBuffer buf)
+    {
+        int n = sim.Width * sim.Height / 900;
+        double span = sim.SubstrateTop - sim.WaterTop - 2;
+        for (int i = 0; i < n; i++)
+        {
+            double h1 = PixelBuffer.Hash(i, 1, 41), h2 = PixelBuffer.Hash(i, 2, 41), h3 = PixelBuffer.Hash(i, 3, 41);
+            double y = sim.WaterTop + 2 + ((h2 * span + sim.Time * (0.6 + h3 * 1.2)) % span);
+            double x = h1 * sim.Width + Math.Sin(sim.Time * (0.3 + h3 * 0.4) + i) * 3 + sim.CurrentVX(h1 * sim.Width, y) * 0.3;
+            buf.BlendAlpha((int)x, (int)y, h3 > 0.5 ? 0xFFFFFFu : 0xC8B890u, 0.25 + h3 * 0.25);
         }
     }
 
@@ -402,11 +484,17 @@ public static class TankRenderer
     {
         var (name, frameTime) = s.State switch
         {
+            ShrimpState.Flee when s.Type.IsCrab || s.Type.RunsWhenScared => ("walk", 0.06),           // scuttling away fast
             ShrimpState.Wander or ShrimpState.SeekFood or ShrimpState.GoHide or ShrimpState.Burrowing or ShrimpState.Swim or ShrimpState.ClimbDecor => ("walk", 0.15),
             ShrimpState.Graze when s.Type.IsCrab => ("idle", 0.32),     // crabs only use the eating loop on real food
             ShrimpState.Graze or ShrimpState.Eat or ShrimpState.EatCucumber => ("feed", 0.24),
             _ => ("idle", 0.32),
         };
+        if (s.AtSurface && SpriteLibrary.GetLoop(s.Type.Id, "surface") is { } air)
+            return air[(int)(s.AnimClock / 0.3) % air.Length];
+        // Critters with their own swimming loop use it while swimming or darting off.
+        if (s.State is ShrimpState.Swim or ShrimpState.Flee && SpriteLibrary.GetLoop(s.Type.Id, "swim") is { } swim)
+            return swim[(int)(s.AnimClock / (s.Type.Boatman ? 0.05 : 0.08)) % swim.Length];   // boatmen row fast
         var loop = SpriteLibrary.GetLoop(s.Type.Id, name);
         if (loop is null) return SpriteLibrary.GetFrame(s.Type.Id, s.Frame);
         int i = (int)(s.AnimClock / frameTime) % loop.Length;
@@ -421,6 +509,11 @@ public static class TankRenderer
             && s.State is not (ShrimpState.ClimbDecor or ShrimpState.Swim or ShrimpState.Sink or ShrimpState.Flee or ShrimpState.ClimbWall or ShrimpState.Ceiling))
         {
             TailBender.Draw(s, sprite, buf, sim);
+            return;
+        }
+        if (TailFlick.Wants(s))
+        {
+            TailFlick.Draw(s, sprite, buf);
             return;
         }
         int fx = (int)Math.Round(s.X), fy = (int)Math.Round(s.Y);
@@ -444,8 +537,14 @@ public static class TankRenderer
     }
 
     /// <summary>A food pellet; it gets smaller as critters nibble it.</summary>
-    private static void DrawFood(FoodPellet f, PixelBuffer buf)
+    private static void DrawFood(FoodPellet f, PixelBuffer buf, TankSimulation sim)
     {
+        switch (f.Kind)
+        {
+            case FoodKind.Bloodworm: DrawBloodworm(f, buf, sim); return;
+            case FoodKind.AlgaeWafer: DrawWafer(f, buf); return;
+            case FoodKind.AlmondLeaf: DrawAlmondLeaf(f, buf); return;
+        }
         int x = (int)f.X, y = (int)f.Y;
         if (f.Amount > 0.66)
         {
@@ -459,6 +558,69 @@ public static class TankRenderer
             buf.Set(x, y - 1, 0xFFC08040);
         }
         else buf.Set(x, y, 0xFF7A4A22);
+    }
+
+    /// <summary>A thin red worm, wriggling as it sinks and still twitching a little on the floor.</summary>
+    private static void DrawBloodworm(FoodPellet f, PixelBuffer buf, TankSimulation sim)
+    {
+        int len = (int)Math.Round(4 + 7 * Math.Clamp(f.Amount / f.Full, 0, 1));
+        double wig = f.Landed ? 0.6 : 1.6;
+        int prevY = int.MinValue;
+        for (int i = 0; i < len; i++)
+        {
+            int x = (int)f.X - len / 2 + i;
+            int y = (int)Math.Round(f.Y + Math.Sin(i * 0.8 + sim.Time * 6 + f.Seed) * wig);
+            uint c = i % 3 == 0 ? 0xFF8A1418 : 0xFFC82A2A;
+            buf.Set(x, y, c);
+            if (prevY != int.MinValue && Math.Abs(y - prevY) > 1) buf.Set(x, (y + prevY) / 2, c);   // keep it joined up
+            if (i % 4 == 1) buf.Set(x, y - 1, 0xFFE85A4A);
+            prevY = y;
+        }
+    }
+
+    /// <summary>A green algae wafer lying flat; it gets smaller as it's eaten.</summary>
+    private static void DrawWafer(FoodPellet f, PixelBuffer buf)
+    {
+        double rx = f.HalfWidth + 0.5, ry = 2.2;
+        int cx = (int)f.X, cy = (int)f.Y - 1;
+        for (int y = cy - 3; y <= cy + 3; y++)
+        for (int x = cx - (int)rx - 1; x <= cx + (int)rx + 1; x++)
+        {
+            double nx = (x + 0.5 - f.X) / rx, ny = (y + 0.5 - cy) / ry, d = nx * nx + ny * ny;
+            if (d > 1.35) continue;
+            uint c = d > 1 ? Palettes.Outline
+                : PixelBuffer.Hash(x - cx, y - cy, 5) < 0.15 ? 0xFF3E5A22
+                : y < cy ? 0xFF8AAA52 : y == cy ? 0xFF6A8A3A : 0xFF4E6E2E;
+            buf.Set(x, y, c);
+        }
+    }
+
+    /// <summary>A brown almond leaf lying on the floor, seen edge-on with its midrib; it shrinks as it breaks down.</summary>
+    private static void DrawAlmondLeaf(FoodPellet f, PixelBuffer buf)
+    {
+        double hw = f.HalfWidth + 2;
+        int cx = (int)f.X, cy = (int)f.Y - 2;
+        // drifting down it rocks a little
+        double tilt = f.Landed ? 0 : Math.Sin(f.Y * 0.15 + f.Seed) * 0.25;
+        for (int x = cx - (int)hw - 1; x <= cx + (int)hw + 1; x++)
+        {
+            double u = (x + 0.5 - f.X) / hw;
+            if (Math.Abs(u) > 1.05) continue;
+            double thick = 3.2 * Math.Sqrt(Math.Max(0, 1 - u * u)) + 0.6;
+            double mid = cy + u * hw * tilt;
+            for (int y = (int)(mid - thick) - 1; y <= (int)(mid + thick) + 1; y++)
+            {
+                double v = (y + 0.5 - mid) / thick;
+                if (Math.Abs(v) > 1.25 || Math.Abs(u) > 1) { if (Math.Abs(v) <= 1.25 && Math.Abs(u) <= 1.05) buf.Set(x, y, Palettes.Outline); continue; }
+                uint c = Math.Abs(v) > 1 ? Palettes.Outline
+                    : Math.Abs(y - mid) < 0.5 ? 0xFFC87A3A                       // midrib
+                    : PixelBuffer.Hash(x, y, 9) < 0.2 ? 0xFF8A4420
+                    : v < 0 ? 0xFFA85A2A : 0xFF6E3418;
+                buf.Set(x, y, c);
+            }
+        }
+        buf.Set(cx + (int)hw + 1, cy, 0xFF7A4A2A);   // stalk
+        buf.Set(cx + (int)hw + 2, cy, 0xFF7A4A2A);
     }
 
     private static void DrawCrumbs(TankSimulation sim, PixelBuffer buf)

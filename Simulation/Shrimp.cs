@@ -55,6 +55,7 @@ public sealed partial class Shrimp
     private double ArtWidth => double.IsNaN(Type.BodyWidth) ? SpriteLibrary.GetFrame(Type.Id, 0).Width : Type.BodyWidth;
 
     private double _timer;
+    private double _runTime;     // crabs running away: walk much faster until this runs out
     private double _animTimer;
     private double _foodCheckTimer;
     private double _targetX, _targetY;
@@ -63,6 +64,8 @@ public sealed partial class Shrimp
     private bool _swimToPerch;
     private (int X, int Y)? _hideAt;
     private FoodPellet? _food;
+    /// <summary>Where along a big food (leaf, wafer) it's eating, from the food's middle.</summary>
+    private double _foodDX;
 
     // Burrow trip: walk the path down (+1) to the chamber, potter about, then walk back up (-1).
     private Burrow? _burrow;
@@ -126,8 +129,20 @@ public sealed partial class Shrimp
     {
         if (IsHidden || InBurrow) return;
         if (Type.IsSnail) { Retract(); return; } // snails just pull into their shells
+        bool runs = Type.IsCrab || Type.Boatman || Type.RunsWhenScared;     // no tail to flick: they turn and run (or row) away instead
         // Tail flick: shoot backwards, away from whatever it is facing.
-        Facing = fromX >= X ? 1 : -1;
+        Facing = runs ? (fromX >= X ? -1 : 1) : (fromX >= X ? 1 : -1);
+        _rideOn = null; _riding = false;
+        if ((Type.IsCrab || Type.RunsWhenScared) && (IsOnFloor || IsPerched))
+        {
+            // Crabs (and isopods) just turn and scuttle off along the ground, fast, for a little way.
+            _food = null; _hideAt = null; _cucumberSpot = null; _climbStick = false;
+            _runTime = 1.2 + Random.Shared.NextDouble() * 0.6;
+            _targetX = X + Facing * (35 + Random.Shared.NextDouble() * 25);
+            State = ShrimpState.Wander;
+            _timer = 4;
+            return;
+        }
         IsPerched = false;
         _food = null;
         _hideAt = null;
@@ -136,11 +151,16 @@ public sealed partial class Shrimp
         _climbStick = false;
         _hovering = _holdInCurrent = false;
         double power = Type.CanSwim ? 1 : 0.5; // crawdads scuttle back instead
-        _vx = -Facing * (70 + Random.Shared.NextDouble() * 40) * power;
-        _vy = Type.CanSwim ? -20 - Random.Shared.NextDouble() * 20 : 0;
+        _vx = (runs ? Facing : -Facing) * (70 + Random.Shared.NextDouble() * 40) * power;
+        _vy = Type.CanSwim && !Type.IsCrab ? -20 - Random.Shared.NextDouble() * (Type.Boatman ? 10 : 20) : 0;
         State = ShrimpState.Flee;
         _timer = 0.5;
+        _fleeStart = AnimClock;
     }
+
+    private double _fleeStart = -99;
+    /// <summary>Seconds since it was last startled (drives the tail-flip animation).</summary>
+    public double FleeTime => AnimClock - _fleeStart;
 
     /// <summary>Runs all the time; picks the frame of multi-frame animations (walk, filter, idle loops).</summary>
     public double AnimClock { get; private set; }
@@ -156,8 +176,12 @@ public sealed partial class Shrimp
     {
         _timer -= dt;
         _animTimer += dt;
+        if (_runTime > 0) _runTime -= dt;
         if (_burrowBan > 0) _burrowBan -= dt;
         if (Type.IsSnail && UpdateSnailFirst(dt, tank)) return;
+        if (Type.Plankton && UpdatePlankton(dt, tank)) return;
+        if (Type.Boatman && UpdateBoatman(dt, tank)) return;
+        if (UpdateRiding(dt, tank)) return;
 
         // Every so often, check whether there is food worth going to.
         _foodCheckTimer -= dt;
@@ -195,7 +219,7 @@ public sealed partial class Shrimp
                     else { _cucumberSpot = null; ChooseNext(tank); }
                     break;
                 }
-                if (WalkTowards(_targetX, Type.WalkSpeed, dt, tank) || _timer <= 0)
+                if (WalkTowards(_targetX, Type.WalkSpeed * (_runTime > 0 ? 4 : 1), dt, tank) || _timer <= 0)
                 {
                     if (_climbStick) { _climbStick = false; _cucumberSpot = null; }   // gave up on the skewer
                     if (Type.IsSnail && SnailArrived(tank)) break;
@@ -247,17 +271,23 @@ public sealed partial class Shrimp
             case ShrimpState.SeekFood:
             {
                 Animate(0.12);
-                if (_food is null || _food.Amount <= 0) _food = tank.NearestLandedFood(X);
+                if (_food is null || _food.Amount <= 0)
+                {
+                    _food = tank.NearestLandedFood(X, Type);
+                    // Big foods (leaf, wafer): pick a spot along it, so everyone doesn't pile up in the middle.
+                    _foodDX = _food is null ? 0 : (tank.Rng.NextDouble() * 2 - 1) * Math.Max(0, _food.HalfWidth - 3);
+                }
                 if (_food is null) { ChooseNext(tank); break; }
                 // Line up with the pellet: same depth in the tank, mouth right over it.
                 _targetDepth = FoodDepth(tank);
                 Depth += Math.Clamp(_targetDepth - Depth, -0.6 * dt, 0.6 * dt);
-                double side = X < _food.X ? -1 : 1;
-                bool atX = WalkTowards(_food.X + side * MouthOffset, Type.WalkSpeed * 1.6, dt, tank);
+                double spot = _food.X + _foodDX;
+                double side = X < spot ? -1 : 1;
+                bool atX = WalkTowards(spot + side * MouthOffset, Type.WalkSpeed * 1.6, dt, tank);
                 if (!IsPerched) Y = tank.FloorY(Depth);
                 if (atX && Math.Abs(Depth - _targetDepth) < 0.04)
                 {
-                    Facing = X < _food.X ? 1 : -1;
+                    Facing = X < spot ? 1 : -1;
                     Begin(ShrimpState.Eat, tank);
                 }
                 break;
@@ -266,8 +296,18 @@ public sealed partial class Shrimp
             case ShrimpState.Eat:
                 Animate(Type.IsSnail ? 0.5 : 0.2);
                 if (_food is null || _food.Amount <= 0 || _timer <= 0) { _food = null; Begin(ShrimpState.Graze, tank); break; }
-                _food.Amount -= (Type.IsSnail ? 0.05 : 0.12) * dt;
-                if (tank.Rng.NextDouble() < dt * 1.5) tank.AddCrumb(_food.X, _food.Y - 2);
+                {
+                    double rate = Type.IsSnail ? 0.05 : 0.12;
+                    rate *= _food.Kind switch
+                    {
+                        FoodKind.Bloodworm => Type.Territorial || Type.IsCrab ? 2.5 : 1.3,
+                        FoodKind.AlgaeWafer => Type.IsSnail ? 3 : 1,
+                        FoodKind.AlmondLeaf => 0.03,                 // grazing the film on it, not eating the leaf
+                        _ => 1,
+                    };
+                    _food.Amount -= rate * dt;
+                    if (tank.Rng.NextDouble() < dt * 1.5) tank.AddCrumb(_food.X + _foodDX, _food.Y - 2);
+                }
                 break;
 
             case ShrimpState.EatCucumber:
@@ -565,6 +605,14 @@ public sealed partial class Shrimp
         // Filter feeders want to be up high; if one is on the floor it heads for a perch.
         if (Type.FilterFeeder && !IsPerched && (LedgeFeeder || rng.NextDouble() < Type.PerchChance) && TryClimbToPerch(tank)) return;
 
+        // Triops dig themselves partway into the gravel for a little while.
+        if (Type.Burrower && IsOnFloor && !IsPerched && rng.NextDouble() < 0.07)
+        {
+            State = ShrimpState.Buried;
+            _timer = 4 + rng.NextDouble() * 6;
+            return;
+        }
+
         // Sometimes pop into a hut or burrow.
         // Crawdads live in burrows when there are any: they head back to one most of the time.
         double hide = Type.Territorial && tank.Burrows.Count > 0 && _burrowBan <= 0 ? 0.75 : Type.HideChance;
@@ -572,7 +620,7 @@ public sealed partial class Shrimp
 
         double rest = 1.1 - Type.Activity;
         double graze = Type.FilterFeeder && IsPerched ? 2.5 : 0.9;
-        double move = Type.Activity * 1.6;
+        double move = Type.Activity * 1.6 * (LedgeFeeder ? 0.35 : 1);   // bamboo shrimp mostly stay put
         double roll = rng.NextDouble() * (rest + graze + move);
 
         if (roll < rest) { Begin(ShrimpState.Rest, tank); return; }
@@ -587,6 +635,7 @@ public sealed partial class Shrimp
             return;
         }
 
+        if (!IsPerched && rng.NextDouble() < 0.12 && TryRide(tank)) return;   // hop onto a bamboo shrimp's back
         if (!IsPerched && Type.CanSwim && !Type.FilterFeeder && rng.NextDouble() < Type.PerchChance * 0.4 && TrySwimToPerch(tank)) return;
 
         if (!IsPerched && Type.CanSwim && !Type.FilterFeeder && rng.NextDouble() < Type.SwimChance)
@@ -613,6 +662,9 @@ public sealed partial class Shrimp
     /// Filter feeder with a wave maker running: stay put fanning while the flow reaches it, otherwise move to the
     /// ledge with the most flow, or hold on in open water inside the jet if no decor sits in it.
     /// </summary>
+    /// <summary>A ledge feeder out for a stroll instead of fanning: until this time, and not again before the cooldown.</summary>
+    private double _roamUntil, _roamCooldown;
+
     private void ChooseNextInCurrent(TankSimulation tank)
     {
         var rng = tank.Rng;
@@ -622,6 +674,28 @@ public sealed partial class Shrimp
         var ledge = tank.BestClimbSpot(this, Edge);
         double best = ledge is { } l ? FanFlow(l.X, l.Y) : 0;
         double here = FanFlow(X, Y);
+
+        // Now and then it gets restless: it leaves the current for a while and strolls about the tank.
+        if (tank.Time >= _roamUntil && tank.Time > _roamCooldown && rng.NextDouble() < 0.04)
+        {
+            _roamUntil = tank.Time + 20 + rng.NextDouble() * 25;
+            _roamCooldown = _roamUntil + 180;
+        }
+        if (tank.Time < _roamUntil)
+        {
+            if (IsPerched)
+            {
+                IsPerched = false;
+                _vx = (rng.Next(2) * 2 - 1) * 20;
+                _dropThrough = 0.8;
+                Begin(ShrimpState.Sink, tank);
+                return;
+            }
+            if (rng.NextDouble() < 0.3) { Begin(ShrimpState.Rest, tank); return; }
+            _targetX = tank.ClampX(Edge + rng.NextDouble() * (tank.Width - 2 * Edge), Y, Edge);
+            Begin(ShrimpState.Wander, tank);
+            return;
+        }
 
         if (IsPerched)
         {

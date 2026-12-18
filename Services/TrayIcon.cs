@@ -25,6 +25,9 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new Forms.ToolStripMenuItem("Open tank editor", null, (_, _) => App.Instance.OpenEditor()) { Font = new Drawing.Font(menu.Font, Drawing.FontStyle.Bold) });
         menu.Items.Add(new Forms.ToolStripMenuItem("Feed pellets", null, (_, _) => App.Engine.Sim.DropFood()));
         menu.Items.Add(new Forms.ToolStripMenuItem("Add cucumber on a stick", null, (_, _) => App.Engine.Sim.AddCucumber()));
+        menu.Items.Add(new Forms.ToolStripMenuItem("Drop bloodworms", null, (_, _) => App.Engine.Sim.DropBloodworms()));
+        menu.Items.Add(new Forms.ToolStripMenuItem("Drop an algae wafer", null, (_, _) => App.Engine.Sim.DropAlgaeWafer()));
+        menu.Items.Add(new Forms.ToolStripMenuItem("Add an Indian almond leaf", null, (_, _) => App.Engine.Sim.AddAlmondLeaf()));
         menu.Items.Add(new Forms.ToolStripMenuItem("Save tank", null, (_, _) => App.Instance.SaveCurrentTank(null, askName: false)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(_show);

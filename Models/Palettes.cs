@@ -15,6 +15,13 @@ public static class Palettes
         new WaterPreset("Planted green", 0xFF8EDCC0, 0xFF2D6B5A),
         new WaterPreset("Blackwater",  0xFFC9A46A, 0xFF5A3A28),
         new WaterPreset("Night",       0xFF3A4E8C, 0xFF141A38),
+        new WaterPreset("Pink",        0xFFF8B8D8, 0xFFB0507E),
+        new WaterPreset("Lavender",    0xFFCDB8F0, 0xFF5E4A9A),
+        new WaterPreset("Tropical teal", 0xFF7FF0E0, 0xFF1A7E86),
+        new WaterPreset("Deep ocean",  0xFF4A8CC8, 0xFF0C2448),
+        new WaterPreset("Sunset",      0xFFFFC890, 0xFFB04A5A),
+        new WaterPreset("Murky",       0xFFA0B088, 0xFF3E4A30),
+        new WaterPreset("Ice",         0xFFE8F8FF, 0xFF88B8D8),
     };
 
     public static IReadOnlyList<SubstratePreset> SubstratePresets { get; } = new[]

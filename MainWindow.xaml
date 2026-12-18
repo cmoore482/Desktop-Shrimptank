@@ -37,6 +37,9 @@
                 <ComboBox x:Name="SubstrateBox" SelectionChanged="Tank_Changed" />
                 <CheckBox x:Name="BubblerBox" Content="Bubbler" Margin="0,8,0,3" Click="Tank_Changed" />
                 <CheckBox x:Name="RaysBox" Content="Light rays" Click="Tank_Changed" />
+                <CheckBox x:Name="RipplesBox" Content="Surface ripples" Click="Tank_Changed" />
+                <CheckBox x:Name="ParticlesBox" Content="Floating particles" Click="Tank_Changed" />
+                <CheckBox x:Name="CausticsBox" Content="Light shimmer on the floor" Click="Tank_Changed" />
                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                     <CheckBox x:Name="WaveBox" Content="Wave maker" VerticalAlignment="Center" Click="Tank_Changed"
                               ToolTip="A pump on the glass that makes a current. Filter feeders sit in it and fan the water." />
@@ -145,6 +148,9 @@
             <DockPanel Grid.Row="1" Margin="0,8,0,0" LastChildFill="False">
                 <Button DockPanel.Dock="Left" Content="Feed pellets" Click="Feed_Click" />
                 <Button DockPanel.Dock="Left" Content="Add cucumber" ToolTip="A slice of cucumber on a stick. Critters flock to it and eat it down." Click="Cucumber_Click" />
+                <Button DockPanel.Dock="Left" Content="Bloodworms" ToolTip="A few wriggly bloodworms. Crawdads and crabs go for them first." Click="Bloodworms_Click" />
+                <Button DockPanel.Dock="Left" Content="Algae wafer" ToolTip="Sinks fast and lasts a while. Snails love it." Click="Wafer_Click" />
+                <Button DockPanel.Dock="Left" Content="Almond leaf" ToolTip="An Indian almond leaf. Shrimp graze it for ages, and it tints the water a little." Click="Leaf_Click" />
                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="4,0,0,6"
                            Text="Click the glass to startle shrimp. Double-click to drop food there." />
                 <Button x:Name="ApplyButton" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Margin="0,0,0,6" Click="Apply_Click" />

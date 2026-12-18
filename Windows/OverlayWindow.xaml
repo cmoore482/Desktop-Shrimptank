@@ -16,6 +16,9 @@
             <MenuItem Header="Open tank editor" Click="OpenEditor_Click" FontWeight="Bold" />
             <MenuItem Header="Feed pellets" Click="Feed_Click" />
             <MenuItem Header="Add cucumber on a stick" Click="Cucumber_Click" />
+            <MenuItem Header="Drop bloodworms" Click="Bloodworms_Click" />
+            <MenuItem Header="Drop an algae wafer" Click="Wafer_Click" />
+            <MenuItem Header="Add an Indian almond leaf" Click="Leaf_Click" />
             <Separator />
             <MenuItem x:Name="FrontItem" Header="Always in front" Click="Front_Click" />
             <MenuItem x:Name="BackItem" Header="Behind all windows" Click="Back_Click" />

@@ -24,7 +24,11 @@ public static class SettingsStore
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<TankConfig>(File.ReadAllText(FilePath), Options) ?? TankConfig.CreateStarter();
+            {
+                var cfg = JsonSerializer.Deserialize<TankConfig>(File.ReadAllText(FilePath), Options) ?? TankConfig.CreateStarter();
+                cfg.Shrimp.RemoveAll(s => !Desktop_Shrimptank.Models.ShrimpCatalog.Exists(s.TypeId));   // critters that were taken out of the app
+                return cfg;
+            }
         }
         catch (Exception)
         {

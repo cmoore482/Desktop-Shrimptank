@@ -51,6 +51,9 @@ public partial class MainWindow : Window
         SubstrateBox.SelectedItem = Palettes.Substrate(Config.Substrate).Name;
         BubblerBox.IsChecked = Config.Bubbler;
         RaysBox.IsChecked = Config.LightRays;
+        RipplesBox.IsChecked = Config.Ripples;
+        ParticlesBox.IsChecked = Config.Particles;
+        CausticsBox.IsChecked = Config.Caustics;
         WaveSideBox.ItemsSource = new[] { "On left glass", "On right glass" };
         LoadWaveMaker();
         _loading = false;
@@ -77,6 +80,9 @@ public partial class MainWindow : Window
         if (SubstrateBox.SelectedItem is string sub) Config.Substrate = sub;
         Config.Bubbler = BubblerBox.IsChecked == true;
         Config.LightRays = RaysBox.IsChecked == true;
+        Config.Ripples = RipplesBox.IsChecked == true;
+        Config.Particles = ParticlesBox.IsChecked == true;
+        Config.Caustics = CausticsBox.IsChecked == true;
         Config.WaveMaker = WaveBox.IsChecked == true;
         Config.WaveMakerRight = WaveSideBox.SelectedIndex == 1;
         WaveSideBox.IsEnabled = Config.WaveMaker;
@@ -113,6 +119,9 @@ public partial class MainWindow : Window
         SubstrateBox.SelectedItem = Palettes.Substrate(Config.Substrate).Name;
         BubblerBox.IsChecked = Config.Bubbler;
         RaysBox.IsChecked = Config.LightRays;
+        RipplesBox.IsChecked = Config.Ripples;
+        ParticlesBox.IsChecked = Config.Particles;
+        CausticsBox.IsChecked = Config.Caustics;
         LoadWaveMaker();
         _loading = false;
         RefreshDecorList();
@@ -304,6 +313,9 @@ public partial class MainWindow : Window
 
     private void Feed_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.DropFood();
     private void Cucumber_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.AddCucumber();
+    private void Bloodworms_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.DropBloodworms();
+    private void Wafer_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.DropAlgaeWafer();
+    private void Leaf_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.AddAlmondLeaf();
 
     // ---------- Desktop ----------
 

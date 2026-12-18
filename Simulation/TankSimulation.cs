@@ -21,11 +21,24 @@ public sealed class PlacedDecor
     public (int X, int Y)? Entrance { get; init; }
 }
 
+public enum FoodKind { Pellet, Bloodworm, AlgaeWafer, AlmondLeaf }
+
 public sealed class FoodPellet
 {
     public double X, Y, FloorY;
     public double Amount = 1;
     public bool Landed;
+    public FoodKind Kind = FoodKind.Pellet;
+    /// <summary>What Amount started at (big foods last much longer than a pellet).</summary>
+    public double Full = 1;
+    public double Seed;
+    /// <summary>How far either side of X critters can find a spot to eat.</summary>
+    public double HalfWidth => Kind switch
+    {
+        FoodKind.AlmondLeaf => 20 * Math.Max(0.55, Amount / Full),
+        FoodKind.AlgaeWafer => 6 * Math.Sqrt(Math.Max(0.15, Amount / Full)),
+        _ => 0,
+    };
 }
 
 public sealed class Bubble
@@ -314,6 +327,22 @@ public sealed partial class TankSimulation
             }
         }
 
+        // The big bamboo shrimp looms over the little shrimp, and they scatter when it comes close.
+        foreach (var big in Shrimp)
+        {
+            if (!(big.Type.FilterFeeder && big.Type.FanDX > 0) || big.IsHidden || big.InBurrow) continue;
+            // Only while it's on the move: a bamboo shrimp sitting fanning is just furniture to them.
+            if (big.State is not (ShrimpState.Wander or ShrimpState.Swim or ShrimpState.Sink or ShrimpState.Flee
+                or ShrimpState.ClimbDecor or ShrimpState.SeekFood or ShrimpState.GoHide)) continue;
+            foreach (var s in Shrimp)
+            {
+                if (s == big || s.IsHidden || s.InBurrow || s.State == ShrimpState.Flee || s.Type.IsCrab || s.Type.IsSnail
+                    || s.Type.Territorial || (s.Type.FilterFeeder && s.Type.FanDX > 0)) continue;
+                if (s.RidingOn == big) continue;
+                if (Math.Abs(s.X - big.X) < 34 && Math.Abs(s.Y - big.Y) < 12) s.Startle(big.X);
+            }
+        }
+
         // Territorial critters (the crawdad) spook anything that gets too close.
         foreach (var bully in Shrimp)
         {
@@ -328,9 +357,12 @@ public sealed partial class TankSimulation
 
         foreach (var f in Food)
         {
+            if (f.Kind == FoodKind.AlmondLeaf) f.Amount -= dt / 900;   // slowly breaks down over about a quarter hour
             if (f.Landed) continue;
-            f.Y += 14 * dt;
-            f.X += Math.Sin(Time * 3 + f.FloorY) * 4 * dt + CurrentVX(f.X, f.Y) * 0.8 * dt;
+            double sink = f.Kind switch { FoodKind.AlgaeWafer => 22, FoodKind.AlmondLeaf => 7, FoodKind.Bloodworm => 11, _ => 14 };
+            double sway = f.Kind switch { FoodKind.AlmondLeaf => 12, FoodKind.Bloodworm => 6, FoodKind.AlgaeWafer => 1, _ => 4 };
+            f.Y += sink * dt;
+            f.X += Math.Sin(Time * (f.Kind == FoodKind.AlmondLeaf ? 1.2 : 3) + f.FloorY) * sway * dt + CurrentVX(f.X, f.Y) * 0.8 * dt;
             f.X = Math.Clamp(f.X, RowLeft((int)f.Y) + 4, RowRight((int)f.Y) - 4);
             if (f.Y >= f.FloorY) { f.Y = f.FloorY; f.Landed = true; }
         }
@@ -386,6 +418,52 @@ public sealed partial class TankSimulation
         }
     }
 
+    /// <summary>A few frozen bloodworms that wriggle down and lie on the floor. Crawdads and crabs go for them first.</summary>
+    public void DropBloodworms(double? x = null)
+    {
+        double cx = x ?? Width * (0.2 + Rng.NextDouble() * 0.6);
+        for (int i = 0; i < 4; i++)
+            Food.Add(new FoodPellet
+            {
+                Kind = FoodKind.Bloodworm, Amount = 0.8, Full = 0.8, Seed = Rng.NextDouble() * 10,
+                X = Math.Clamp(cx + Rng.Next(-14, 15), RowLeft(SubstrateTop) + 16, RowRight(SubstrateTop) - 16),
+                Y = WaterTop + 2 + Rng.Next(0, 6),
+                FloorY = FloorY(0.3 + Rng.NextDouble() * 0.5),
+            });
+    }
+
+    /// <summary>An algae wafer: sinks quickly, and many critters can share it. Snails love it.</summary>
+    public void DropAlgaeWafer(double? x = null)
+    {
+        double cx = x ?? Width * (0.25 + Rng.NextDouble() * 0.5);
+        Food.Add(new FoodPellet
+        {
+            Kind = FoodKind.AlgaeWafer, Amount = 3, Full = 3,
+            X = Math.Clamp(cx, RowLeft(SubstrateTop) + 20, RowRight(SubstrateTop) - 20),
+            Y = WaterTop + 2,
+            FloorY = FloorY(0.55),
+        });
+    }
+
+    /// <summary>
+    /// An Indian almond leaf: drifts down and lies on the floor, where the shrimp graze it for a long time.
+    /// It stains the water a little tea-coloured while it's in. Only one at a time.
+    /// </summary>
+    public void AddAlmondLeaf(double? x = null)
+    {
+        Food.RemoveAll(f => f.Kind == FoodKind.AlmondLeaf);
+        double cx = x ?? Width * (0.25 + Rng.NextDouble() * 0.5);
+        Food.Add(new FoodPellet
+        {
+            Kind = FoodKind.AlmondLeaf, Amount = 10, Full = 10, Seed = Rng.NextDouble() * 10,
+            X = Math.Clamp(cx, RowLeft(SubstrateTop) + 30, RowRight(SubstrateTop) - 30),
+            Y = WaterTop + 2,
+            FloorY = FloorY(0.7),
+        });
+    }
+
+    public bool HasAlmondLeaf => Food.Any(f => f.Kind == FoodKind.AlmondLeaf);
+
     /// <summary>Pushes a cucumber slice on a stick into the substrate. Replaces any cucumber already in the tank.</summary>
     public void AddCucumber(double? x = null)
     {
@@ -421,14 +499,22 @@ public sealed partial class TankSimulation
         }
     }
 
-    public FoodPellet? NearestLandedFood(double x)
+    public FoodPellet? NearestLandedFood(double x, ShrimpType? who = null)
     {
         FoodPellet? best = null;
         double bestD = double.MaxValue;
         foreach (var f in Food)
         {
             if (!f.Landed) continue;
-            double d = Math.Abs(f.X - x);
+            // Favourites look closer than they are.
+            double like = who is null ? 1 : f.Kind switch
+            {
+                FoodKind.Bloodworm => who.Territorial || who.IsCrab ? 4 : 1.5,
+                FoodKind.AlgaeWafer => who.IsSnail ? 4 : 1.2,
+                FoodKind.AlmondLeaf => who.IsSnail ? 2 : 1.3,
+                _ => 1,
+            };
+            double d = Math.Max(0, Math.Abs(f.X - x) - f.HalfWidth) / like;
             if (d < bestD) { bestD = d; best = f; }
         }
         return best;

@@ -26,7 +26,10 @@ public sealed record ShrimpType(
     double FanDX = 0,           // filter feeders: where the fans are, from the feet (forwards, in pixels)
     double FanDY = -8,          //   ... and up (negative = above the feet)
     double TailBendFrom = double.NaN,  // tail-draggers: where the tail starts (px from the sprite middle, negative = behind); it bends to follow the ground
-    double BodyWidth = double.NaN      // when the art is wider than the animal (long antennae), its real length in px
+    double BodyWidth = double.NaN,     // when the art is wider than the animal (long antennae), its real length in px
+    bool Boatman = false,              // water boatman: swims up for air now and then, and points where it swims
+    bool RunsWhenScared = false,       // no tail to flick (isopods): turns and scurries off along the ground instead
+    bool Plankton = false              // daphnia: hops and sinks out in open water, never settles
 )
 {
     /// <summary>Shown in the editor under the name.</summary>

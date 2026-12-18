@@ -133,6 +133,9 @@ public partial class OverlayWindow : Window
     private void OpenEditor_Click(object sender, RoutedEventArgs e) => App.Instance.OpenEditor();
     private void Feed_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.DropFood();
     private void Cucumber_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.AddCucumber();
+    private void Bloodworms_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.DropBloodworms();
+    private void Wafer_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.DropAlgaeWafer();
+    private void Leaf_Click(object sender, RoutedEventArgs e) => App.Engine.Sim.AddAlmondLeaf();
     private void Front_Click(object sender, RoutedEventArgs e) => App.Instance.SetLayer(TankLayer.AlwaysInFront);
     private void Back_Click(object sender, RoutedEventArgs e) => App.Instance.SetLayer(TankLayer.BehindAllWindows);
     private void ClickThrough_Click(object sender, RoutedEventArgs e) => App.Instance.SetClickThrough(!Display.ClickThrough);

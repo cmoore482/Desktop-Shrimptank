@@ -31,7 +31,7 @@
     <!-- Shrimp art: Assets/Shrimp/<type-id>.png (+ optional <type-id>_walk.png) is copied next to the exe. -->
     <None Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- Removed critters: their old art may still be on disk; leave it out of the build. -->
-    <None Remove="Assets\Shrimp\vampire-shrimp*.png;Assets\Shrimp\rabbit-snail*.png" />
+    <None Remove="Assets\Shrimp\vampire-shrimp*.png;Assets\Shrimp\rabbit-snail*.png;Assets\Shrimp\water-boatman*.png" />
   </ItemGroup>
 
   <!-- Old full-screen background mode, removed. These files may still be on disk; leave them out of the build. -->

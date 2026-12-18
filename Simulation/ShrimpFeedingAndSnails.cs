@@ -280,6 +280,7 @@ public sealed partial class Shrimp
         double target = 0;
         double mx = X - _lastX, my = Y - _lastY;
         _lastX = X; _lastY = Y;
+        if (RidingOn is not null) { Tilt = 0; return; }
         switch (State)
         {
             case ShrimpState.ClimbWall: target = WallSide < 0 ? 90 : -90; break;
@@ -297,6 +298,15 @@ public sealed partial class Shrimp
                 break;
             case ShrimpState.Swim when Type.IsCrab:
                 target = 0;                                     // climbing the skewer: stays upright
+                break;
+            case ShrimpState.Swim when AtSurface || Type.Plankton:
+                target = 0;                                     // its surface pose is already drawn tail-up
+                break;
+            case ShrimpState.Swim or ShrimpState.Sink or ShrimpState.Flee when Type.Boatman:
+                // Points nose-first wherever it is going, right up to near-vertical when it rises or dives.
+                if (Math.Abs(mx) + Math.Abs(my) > 0.01)
+                    target = Math.Clamp(Facing * Math.Atan2(my, Math.Max(Math.Abs(mx), 0.001)) * 180 / Math.PI, -75, 75);
+                else target = Tilt;
                 break;
             case ShrimpState.Swim:
                 if (Math.Abs(mx) + Math.Abs(my) > 0.01)

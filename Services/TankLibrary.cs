@@ -86,7 +86,9 @@ public static class TankLibrary
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize<TankConfig>(File.ReadAllText(path), Options) : null;
+            var cfg = File.Exists(path) ? JsonSerializer.Deserialize<TankConfig>(File.ReadAllText(path), Options) : null;
+            cfg?.Shrimp.RemoveAll(s => !Desktop_Shrimptank.Models.ShrimpCatalog.Exists(s.TypeId));   // critters that were taken out of the app
+            return cfg;
         }
         catch (Exception)
         {

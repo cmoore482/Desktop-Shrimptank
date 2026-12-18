@@ -13,6 +13,8 @@ public sealed class RenderCache
     public int TunnelVersion = -1;
     public bool[]? InsideGlass;
     public bool[]? InsideTunnels;
+    /// <summary>Per row: red, green, blue multipliers that tint things the colour of the water at that depth.</summary>
+    public float[] RowTint = Array.Empty<float>();
     public readonly List<int> GlassOutline = new();
     public readonly List<(int Index, double Alpha)> GlassShine = new();
 
